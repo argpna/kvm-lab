@@ -9,6 +9,7 @@ linux_sql_server:  # noqa var-naming[no-role-prefix]
   hadr_enabled: false
   install_tools: true
   install_ha_agent: false
+  install_fts: true
   tcp_port: 1433
   hadr_endpoint_port: 5022
   manage_firewall: true

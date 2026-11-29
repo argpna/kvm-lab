@@ -46,15 +46,18 @@ define the dict replace it entirely, so declare every key.
 * `install_tools`: Install `mssql-tools18` and the unixODBC development packages.
 * `install_ha_agent`: Install `mssql-server-ha`, which provides the `ocf:mssql:ag`
   Pacemaker resource agent. Set it on the `mssql_linux_ag` group.
+* `install_fts`: Install `mssql-server-fts`, which provides Full-Text Search.
+  Default: `true`.
 * `tcp_port` and `hadr_endpoint_port`: Ports opened in firewalld when
   `manage_firewall` is `true` and firewalld is active.
 
 ## Pinned package versions
 
 `linux_sql_server_package_versions` in [`vars/main.yml`](vars/main.yml) sets the
-package version of `mssql-server` and `mssql-server-ha` for each major version.
-A major version without an entry installs the newest package. The role downgrades
-an installed package that is newer than the pinned version and restarts SQL Server.
+package version of `mssql-server`, `mssql-server-ha` and `mssql-server-fts` for
+each major version. A major version without an entry installs the newest package.
+The role downgrades an installed package that is newer than the pinned version and
+restarts SQL Server.
 
 SQL Server 2022 is pinned to 16.0.4315.2 (CU27 + GDR). SQL Server 2022 CU28
 (16.0.4325.4) hangs when it accepts a database mirroring endpoint connection, so

@@ -35,7 +35,7 @@
   ansible.builtin.set_fact:
     linux_sql_server_remove_packages: >-
       {{
-        ['mssql-server', 'mssql-server-ha']
+        ['mssql-server', 'mssql-server-ha', 'mssql-server-fts']
         + {
           'apt': linux_sql_server_tools_packages_apt,
           'dnf': linux_sql_server_tools_packages_dnf,

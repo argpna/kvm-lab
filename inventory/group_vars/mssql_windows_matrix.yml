@@ -7,6 +7,7 @@ windows_sql_server:
   instance_name: MSSQLSERVER
   features:
     - SQLEngine
+    - FullText
   service_accounts:
     manage: false
   sqlsysadminaccounts:

@@ -5,6 +5,7 @@
       {{
         ['mssql-server']
         + (['mssql-server-ha'] if linux_sql_server.install_ha_agent | default(false) else [])
+        + (['mssql-server-fts'] if linux_sql_server.install_fts | default(false) else [])
       }}
     linux_sql_server_tools_packages: >-
       {{
