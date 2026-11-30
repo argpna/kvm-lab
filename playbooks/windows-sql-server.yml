@@ -72,6 +72,9 @@
             image_path: "{{ windows_sql_server_staged_iso_path }}"
             state: present
           register: windows_sql_server_media_mount
+          retries: 5
+          delay: 5
+          until: windows_sql_server_media_mount is successful
 
         - name: use mounted SQL Server media for installation
           ansible.builtin.set_fact:

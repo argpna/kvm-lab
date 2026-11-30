@@ -6,7 +6,7 @@
 #   ansible-playbook playbooks/mssql-collect-logs.yml --limit ubuntu2204-sql2022 -e mssql_logs_dest=/tmp/guest-logs
 #
 - name: collect SQL Server logs from MSSQL Linux hosts
-  hosts: mssql_install_targets:mssql_manage_targets:&linux
+  hosts: mssql_install_targets:mssql_manage_targets:mssql_linux_ag:&linux
   become: true
   gather_facts: false
 
@@ -29,7 +29,7 @@
         label: "{{ item.path }}"
 
 - name: collect SQL Server logs from MSSQL Windows hosts
-  hosts: mssql_install_targets:mssql_manage_targets:&windows
+  hosts: mssql_install_targets:mssql_manage_targets:mssql_windows_ag:&windows
   gather_facts: false
 
   tasks:
