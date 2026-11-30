@@ -12,6 +12,11 @@
   hosts: windows
   gather_facts: false
   tasks:
+    - name: keep the lab account password from expiring
+      ansible.windows.win_user:
+        name: "{{ lab_user }}"
+        password_never_expires: true
+
     - name: rename the host to its inventory name
       ansible.windows.win_hostname:
         name: "{{ inventory_hostname }}"

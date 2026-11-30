@@ -41,7 +41,10 @@ is activated.
 | `lab up [limit]` | Create the VMs, and wait until the VMs accept connections. |
 | `lab provision [limit] [args]` | Run `playbooks/main.yml`. The command passes `args` to `ansible-playbook`. |
 | `lab stop [limit] [--force]` | Shut the VMs down. With `--force`, the command powers the VMs off. |
-| `lab destroy [limit] [--force]` | Delete the VMs. With `--force`, the command skips the confirmation. |
+| `lab destroy [limit] [--force]` | Delete the VMs and their snapshots. The command asks for confirmation unless `--force` is set. |
+| `lab snapshot create <limit> <name>` | Take a snapshot with memory of each running VM. |
+| `lab snapshot revert <limit> <name>` | Restore the VMs to the snapshot and set their clocks. |
+| `lab snapshot delete <limit> <name>` | Delete the snapshot from the VMs that have it. |
 | `lab status` | List the lab VMs. |
 | `lab hosts` | List the inventory hosts and groups. |
 

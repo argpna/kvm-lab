@@ -1,0 +1,70 @@
+# Synchronize the clocks of VMs with their time source.
+- name: synchronize the clock of the domain controller
+  hosts: windows:&domain_controller
+  gather_facts: false
+  vars: &windows_clock_vars
+    lab_ntp_servers:
+      - time.cloudflare.com
+      - 0.pool.ntp.org
+      - 1.pool.ntp.org
+  tasks: &windows_clock_tasks
+    - name: wait for the connection
+      ansible.builtin.wait_for_connection:
+        timeout: 300
+
+    - name: restart the time service
+      ansible.windows.win_powershell:
+        script: |
+          param([string[]]$Servers)
+          $config = 'HKLM:\SYSTEM\CurrentControlSet\Services\W32Time\Config'
+          Set-ItemProperty -Path $config -Name MaxAllowedPhaseOffset -Value 1 -Type DWord
+          $role = (Get-CimInstance -ClassName Win32_ComputerSystem).DomainRole
+          if ($role -notin 1, 3) {
+            $peers = ($Servers | ForEach-Object { "$_,0x8" }) -join ' '
+            w32tm /config /manualpeerlist:"$peers" /syncfromflags:manual /reliable:yes /update
+          }
+          Restart-Service -Name w32time
+        parameters:
+          Servers: "{{ lab_ntp_servers }}"
+
+    - name: synchronize the clock
+      ansible.windows.win_powershell:
+        script: |
+          $result = w32tm /resync
+          $result
+          $Ansible.Failed = -not ($result -match 'completed successfully')
+      register: lab_clock_sync
+      retries: 12
+      delay: 5
+      until: lab_clock_sync is successful
+
+- name: synchronize the clock of the other Windows guests
+  hosts: windows:!domain_controller
+  gather_facts: false
+  vars: *windows_clock_vars
+  tasks: *windows_clock_tasks
+
+- name: synchronize the clock of Linux guests
+  hosts: linux
+  gather_facts: false
+  become: true
+  tasks:
+    - name: wait for the connection
+      ansible.builtin.wait_for_connection:
+        timeout: 300
+
+    - name: synchronize the clock
+      ansible.builtin.shell: |
+        set -e
+        if systemctl is-active --quiet systemd-timesyncd; then
+          rm -f /run/systemd/timesync/synchronized
+          systemctl restart systemd-timesyncd
+          timeout 60 sh -c 'until [ -e /run/systemd/timesync/synchronized ]; do sleep 1; done'
+        else
+          # A restart discards the measurements from before the restore.
+          systemctl restart chronyd
+          chronyc waitsync 30 0 0 2
+          chronyc makestep
+          chronyc waitsync 30 1 0 2
+        fi
+      changed_when: true

@@ -31,6 +31,13 @@ if [ "$action" = stop ]; then
   exit 1
 fi
 
+# Remove snapshots when action is destroy
+if [ "$action" = destroy ] && virsh -c qemu:///system dominfo "lab-$host" >/dev/null 2>&1; then
+  for snapshot in $(virsh -c qemu:///system snapshot-list "lab-$host" --name); do
+    virsh -c qemu:///system snapshot-delete "lab-$host" "$snapshot"
+  done
+fi
+
 mkdir -p "$root/.lab/hosts" "$root/.lab/state"
 host_file=$root/.lab/hosts/$host.json
 "$root/inventory/inventory.py" --host "$host" >"$host_file"

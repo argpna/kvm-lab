@@ -23,7 +23,14 @@ Usage: lab <command> [args]
   up [limit]                  Create VMs and wait until they accept connections.
   provision [limit] [args]    Run playbooks/main.yml.
   stop [limit] [--force]      Shut the VMs down (--force powers them off).
-  destroy [limit] [--force]   Delete the VMs and their disks (--force skips the prompt).
+  destroy [limit] [--force]   Delete the VMs, their disks and snapshots after a prompt
+                              (--force skips the prompt).
+  snapshot create <limit> <name>
+                              Take a snapshot with memory of each running VM.
+  snapshot revert <limit> <name>
+                              Restore the VMs to a snapshot and set their clocks.
+  snapshot delete <limit> <name>
+                              Delete a snapshot from the VMs that have it.
   status                      List lab VMs.
   hosts                       List inventory hosts (with their image) and groups.
   image prune [--delete]      List (or delete) old base images that no disk uses.
@@ -57,6 +64,15 @@ ensure_networks() {
 
 vm_each() {
   printf '%s\n' "$2" | xargs -P "$jobs" -I{} scripts/lab-vm.sh "$1" {}
+}
+
+vm_state() { virsh -c qemu:///system domstate "lab-$1"; }
+
+resume_paused() {
+  local host
+  for host in $1; do
+    [ "$(vm_state "$host")" != paused ] || virsh -c qemu:///system resume "lab-$host" >/dev/null
+  done
 }
 
 cmd=${1:-}
@@ -98,16 +114,55 @@ case $cmd in
       --force) force=1 ;;
       *) usage >&2; exit 2 ;;
     esac
-    if [ -z "$limit" ]; then
-      limit=$(existing_vms) || exit 0
-      if [ "$force" = 0 ]; then
-        echo "This will delete the VMs and their disks: ${limit//,/ }"
-        read -r -p "Continue? [y/N] " answer
-        [ "$answer" = y ] || [ "$answer" = Y ] || { echo "Cancelled."; exit 1; }
-      fi
-    fi
+    [ -n "$limit" ] || limit=$(existing_vms) || exit 0
     hosts=$(resolve_hosts "$limit") || exit 1
+    if [ "$force" = 0 ]; then
+      echo "This will delete these VMs, their disks and snapshots: $(paste -sd' ' <<<"$hosts")"
+      read -r -p "Continue? [y/N] " answer
+      [ "$answer" = y ] || [ "$answer" = Y ] || { echo "Cancelled."; exit 1; }
+    fi
     vm_each destroy "$hosts"
+    ;;
+  snapshot)
+    [ $# -eq 3 ] || { usage >&2; exit 2; }
+    sub=$1 limit=$2 name=$3
+    case $sub in create | revert | delete) ;; *) usage >&2; exit 2 ;; esac
+    hosts=$(resolve_hosts "$limit") || exit 1
+    case $sub in
+      create)
+        for host in $hosts; do
+          [ "$(vm_state "$host")" = running ] || { echo "$host is not running." >&2; exit 1; }
+        done
+        trap 'resume_paused "$hosts"' EXIT
+        for host in $hosts; do virsh -c qemu:///system suspend "lab-$host" >/dev/null; done
+        for host in $hosts; do virsh -c qemu:///system snapshot-create-as "lab-$host" "$name"; done
+        resume_paused "$hosts"
+        trap - EXIT
+        ;;
+      revert)
+        for host in $hosts; do
+          virsh -c qemu:///system snapshot-info "lab-$host" "$name" >/dev/null 2>&1 ||
+            { echo "$host has no snapshot named $name." >&2; exit 1; }
+        done
+        ensure_networks "$hosts"
+        for host in $hosts; do
+          [ "$(vm_state "$host")" = "shut off" ] || virsh -c qemu:///system destroy "lab-$host" >/dev/null
+        done
+        for host in $hosts; do virsh -c qemu:///system snapshot-revert "lab-$host" "$name"; done
+        resume_paused "$hosts"
+        ;;
+      delete)
+        for host in $hosts; do
+          if virsh -c qemu:///system snapshot-info "lab-$host" "$name" >/dev/null 2>&1; then
+            virsh -c qemu:///system snapshot-delete "lab-$host" "$name"
+          else
+            echo "$host has no snapshot named $name."
+          fi
+        done
+        exit 0
+        ;;
+    esac
+    exec ansible-playbook playbooks/lab-clock.yml -l "$limit"
     ;;
   status) virsh -c qemu:///system list --all | grep -E ' Name |lab-' || true ;;
   hosts)

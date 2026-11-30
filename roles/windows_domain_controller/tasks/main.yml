@@ -23,6 +23,15 @@
   ansible.windows.win_reboot:
   when: windows_domain_controller_promotion.reboot_required
 
+- name: keep the lab account password from expiring
+  microsoft.ad.user:
+    name: "{{ lab_user }}"
+    password_never_expires: true
+  register: windows_domain_controller_lab_user
+  retries: 30
+  delay: 15
+  until: windows_domain_controller_lab_user is successful
+
 - name: create the initial domain admin account
   microsoft.ad.user:
     name: "{{ domain.admin.username }}"
