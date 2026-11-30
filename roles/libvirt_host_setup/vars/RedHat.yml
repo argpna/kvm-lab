@@ -10,6 +10,7 @@ libvirt_host_setup_packages:
   - edk2-ovmf
   - virtiofsd
   - guestfs-tools
+  - genisoimage
   - virt-win-reg
   - jq
   - curl

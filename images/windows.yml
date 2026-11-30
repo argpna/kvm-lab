@@ -1,10 +1,12 @@
-# Windows base images built from the Microsoft evaluation VHD (scripts/image-build-windows.sh).
-# The build converts the VHD to qcow2 and copies virtio drivers, unattend.xml, first-logon.ps1,
+# Windows base images installed from the Microsoft evaluation ISO (scripts/image-build-windows.sh).
+# The build installs Windows unattended in QEMU without a network (images/windows/autounattend.xml),
+# generalizes the installation with sysprep, and copies virtio drivers, unattend.xml, first-logon.ps1,
 # the PowerShell 7 MSI, Pester, and the registry settings in images/windows/baseline.reg (and
-# tls13.reg when tls13 is true). The VHD is already generalized, so Windows specializes on the
-# first boot of each VM.
-# format is the qemu-img input format of the download (vpc for .vhd, vhdx for .vhdx).
-# firmware is the VM firmware the disk needs (bios for MBR disks, efi for GPT disks).
+# tls13.reg when tls13 is true). Windows specializes on the first boot of each VM.
+# edition is the image name in install.wim. A name that ends in CORE installs Server Core, and a name
+# without CORE installs the Desktop Experience.
+# firmware is the VM firmware (bios installs to an MBR disk, efi to a GPT disk).
+# disk_gb is the size of the system disk in GiB.
 # Keep windows_guest_tools_version in roles/windows_guest_tools/defaults/main.yml at the same release.
 virtio_win:
   url: https://fedorapeople.org/groups/virt/virtio-win/direct-downloads/archive-virtio/virtio-win-0.1.302-1/virtio-win-0.1.302.iso
@@ -22,20 +24,38 @@ extras:
 
 images:
   windows-2019:
-    url: https://go.microsoft.com/fwlink/p/?linkid=2195334&clcid=0x409&culture=en-us&country=us
-    sha256: 7b006b80fab7b991dd347dfceea9066c121cbf9d664fd0b8a0167530057ef271
-    format: vpc
-    firmware: bios
-    tls13: false
+    <<: &windows-2019
+      url: "https://software-static.download.prss.microsoft.com/dbazure/988969d5-f34g-4e03-ac9d-1f9786c66749/\
+        17763.3650.221105-1748.rs5_release_svc_refresh_SERVER_EVAL_x64FRE_en-us.iso"
+      sha256: 6dae072e7f78f4ccab74a45341de0d6e2d45c39be25f1f5920a2ab4f51d7bcbb
+      firmware: bios
+      disk_gb: 40
+      tls13: false
+    edition: Windows Server 2019 SERVERDATACENTER
+  windows-core-2019:
+    <<: *windows-2019
+    edition: Windows Server 2019 SERVERDATACENTERCORE
   windows-2022:
-    url: https://go.microsoft.com/fwlink/p/?linkid=2195166&clcid=0x409&culture=en-us&country=us
-    sha256: 588355586a3b99f1d47cee02f4861680a7e1bcb353582fbe7da11e2988e7562f
-    format: vpc
-    firmware: bios
-    tls13: true
+    <<: &windows-2022
+      url: https://software-static.download.prss.microsoft.com/dbazure/888969d5-f34g-4e03-ac9d-1f9786c66749/\
+        SERVER_EVAL_x64FRE_en-us.iso
+      sha256: 3e4fa6d8507b554856fc9ca6079cc402df11a8b79344871669f0251535255325
+      firmware: bios
+      disk_gb: 40
+      tls13: true
+    edition: Windows Server 2022 SERVERDATACENTER
+  windows-core-2022:
+    <<: *windows-2022
+    edition: Windows Server 2022 SERVERDATACENTERCORE
   windows-2025:
-    url: https://go.microsoft.com/fwlink/?linkid=2345826&clcid=0x409&culture=en-us&country=us
-    sha256: 2d175924c8e647969a82e36f931b22397108bd94a030e0e947b7e66e47e0be9a
-    format: vhdx
-    firmware: efi
-    tls13: true
+    <<: &windows-2025
+      url: "https://software-static.download.prss.microsoft.com/dbazure/998969d5-f34g-4e03-ac9d-1f9786c66749/\
+        26100.32230.260111-0550.lt_release_svc_refresh_SERVER_EVAL_x64FRE_en-us.iso"
+      sha256: 7b052573ba7894c9924e3e87ba732ccd354d18cb75a883efa9b900ea125bfd51
+      firmware: efi
+      disk_gb: 64
+      tls13: true
+    edition: Windows Server 2025 SERVERDATACENTER
+  windows-core-2025:
+    <<: *windows-2025
+    edition: Windows Server 2025 SERVERDATACENTERCORE

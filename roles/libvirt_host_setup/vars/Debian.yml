@@ -15,6 +15,7 @@ libvirt_host_setup_packages: >-
       'nftables',
       'ovmf',
       'libguestfs-tools',
+      'genisoimage',
       'ntfs-3g',
       'jq',
       'curl',

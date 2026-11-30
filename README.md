@@ -63,8 +63,11 @@ whose name starts with that image name. The VM disks and cloud-init seed ISOs ar
 
 To build every image in the manifests, run `lab image build`. To build selected images, run
 `lab image build ubuntu-22.04 windows-2022`, for example. The Linux images are the vendor cloud
-images listed in `images/linux.yml`. The Windows images are built from the Microsoft evaluation VHDs
-listed in `images/windows.yml`.
+images listed in `images/linux.yml`. The Windows images are installed from the Microsoft evaluation
+ISOs listed in `images/windows.yml`. Each Windows Server version has an image with the Desktop
+Experience, for example `windows-2022`, and a Server Core image, for example `windows-core-2022`.
+A host selects the edition with its `image` key. To change the image of an existing VM, destroy the
+VM and create it again.
 
 After each build, the command saves a checksum of the inputs that the image was built from in
 `.lab/images/`. For a Linux image, the checksum covers the download URL and hash in
