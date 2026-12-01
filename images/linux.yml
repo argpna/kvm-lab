@@ -1,4 +1,4 @@
-# Linux base images, built into lab-base as <image>-<YYYYMMDDHHMM>.qcow2 (scripts/image-build-linux.sh).
+# Linux base images, built into lab-base as <image>-<YYYYMMDDHHMM>.qcow2 by "lab image build".
 # hash is "<algorithm>:<digest>" from the vendor checksum file. Changing url or hash builds a new volume.
 images:
   ubuntu-20.04:

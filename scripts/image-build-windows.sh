@@ -1,8 +1,7 @@
 #!/usr/bin/env bash
-# Install a Windows base image from the Microsoft evaluation ISO and upload it to lab-base.
-# Usage: scripts/image-build-windows.sh [--force] <image> (an entry from images/windows.yml, for example windows-2022)
-# The build is skipped while the newest volume of the image was built from the same inputs (manifest entry,
-# files in images/windows, credentials). --force builds a new volume anyway; use it after changing this script.
+# Install a Windows base image from the Microsoft evaluation ISO into a compressed qcow2 file.
+# Usage: scripts/image-build-windows.sh <image> <output.qcow2> (an entry from images/windows.yml, for example
+# windows-2022). "lab image build" runs this script, uploads the file to lab-base and records its inputs.
 # The VM account is lab_user with lab_password from inventory/group_vars/all/credentials.yml.
 # Downloads are cached in CACHE_DIR (default ~/.cache/kvm-lab), work files go to BUILD_DIR
 # (default CACHE_DIR/work/<image>). The install runs in QEMU without a network and is stopped after
@@ -10,15 +9,9 @@
 # libguestfs-tools (virt-customize, virt-ls, virt-win-reg), OVMF for efi images, and virsh.
 set -euo pipefail
 
-force=0
-if [ "${1:-}" = --force ]; then
-    force=1
-    shift
-fi
-image=${1:?usage: image-build-windows.sh [--force] <image> (see images/windows.yml)}
+image=${1:?usage: image-build-windows.sh <image> <output.qcow2> (see images/windows.yml)}
+out=${2:?usage: image-build-windows.sh <image> <output.qcow2> (see images/windows.yml)}
 root=$(cd "$(dirname "$0")/.." && pwd)
-# shellcheck source=scripts/image-lib.sh
-. "$root/scripts/image-lib.sh"
 manifest=$root/images/windows.yml
 creds=$root/inventory/group_vars/all/credentials.yml
 cache=${CACHE_DIR:-${XDG_CACHE_HOME:-$HOME/.cache}/kvm-lab}
@@ -54,23 +47,7 @@ for tool in qemu-system-x86_64 qemu-img genisoimage virt-customize virt-ls virt-
     command -v "$tool" >/dev/null || { echo "Required tool not found: $tool" >&2; exit 1; }
 done
 
-fingerprint=$(
-    {
-        python3 -I -c '
-import json, sys, yaml
-d = yaml.safe_load(open(sys.argv[1]))
-print(json.dumps([d["images"][sys.argv[2]], d["virtio_win"], d["extras"]], sort_keys=True))' "$manifest" "$image"
-        cat "$root"/images/windows/{autounattend.xml,disk-bios.xml,disk-efi.xml} \
-            "$root"/images/windows/{unattend.xml,first-logon.ps1,baseline.reg,tls13.reg} "$creds"
-    } | sha256sum | cut -d' ' -f1
-)
-if [ "$force" = 0 ] && image_is_current "$image" "$fingerprint"; then
-    echo "$image: already up to date; the newest build is $(image_newest "$image"). Use --force to build a new image."
-    exit 0
-fi
-name=$(image_new_name "$image")
-
-mkdir -p "$cache" "$build"
+mkdir -p "$cache" "$build" "$(dirname "$out")"
 iso_sha=$(yget "$manifest" "images.$image.sha256")
 # The Desktop Experience and Server Core images of a Windows version share one download.
 iso=$cache/${image/-core/}-eval.iso
@@ -86,13 +63,12 @@ fetch "$(yget "$manifest" extras.powershell.url)" "$(yget "$manifest" extras.pow
 fetch "$(yget "$manifest" extras.pester.url)" "$(yget "$manifest" extras.pester.sha256)" "$pester_pkg"
 
 stage=$build/stage
-disk=$build/$name.qcow2
-out=$build/$name.final.qcow2
+disk=$build/$image.qcow2
 # The stage directory holds the lab password; always remove it with the temporary disks.
 answer=$build/answer
-vars=$build/$name.vars.fd
+vars=$build/$image.vars.fd
 monitor=$build/monitor.sock
-trap 'command rm -rf -- "$stage" "$disk" "$out" "$answer" "$answer.iso" "$vars" "$monitor"' EXIT
+trap 'command rm -rf -- "$stage" "$disk" "$answer" "$answer.iso" "$vars" "$monitor"' EXIT
 rm -rf "$stage" "$answer"
 mkdir -p "$stage" "$answer"
 python3 -I - "$root/images/windows/unattend.xml" "$creds" "$stage/unattend.xml" "$pester_pkg" "$pester_ver" "$stage" <<'PY'
@@ -190,6 +166,3 @@ if [ "$(yget "$manifest" "images.$image.tls13")" = True ]; then
 fi
 
 qemu-img convert -c -O qcow2 "$disk" "$out"
-image_upload "$name" "$out" "$fingerprint"
-echo "Uploaded $name.qcow2 to lab-base."
-echo "To make the qcow2 read-only, run: sudo chmod 0444 /var/lib/libvirt/images/lab-base/$name.qcow2"
