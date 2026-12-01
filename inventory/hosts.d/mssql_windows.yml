@@ -24,7 +24,7 @@ all:
                   os: windows
                   ansible_host: 192.168.131.23
                   mac: 02:56:c0:a8:83:6d
-                  image: windows-2022
+                  image: windows-core-2022
                   network_interfaces:
                     - name: sql
                       network: mssql-main
@@ -36,7 +36,7 @@ all:
                   os: windows
                   ansible_host: 192.168.132.24
                   mac: 02:56:c0:a8:84:6e
-                  image: windows-2022
+                  image: windows-core-2022
                   network_interfaces:
                     - name: sql
                       network: mssql-dr
