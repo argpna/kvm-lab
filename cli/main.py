@@ -12,8 +12,8 @@ USAGE = """\
 Usage: lab <command> [args]
 
   host-setup [args]           Install and configure the prerequisites on this machine
-                              (packages, libvirt, pools, OpenTofu). Args go to ansible-playbook,
-                              e.g. --check or --ask-become-pass.
+                              (packages, libvirt, pools, OpenTofu). Args are passed to
+                              ansible-playbook, e.g. --check or --ask-become-pass.
   image build [--force] [name ...]
                               Download Linux images (images/linux.yml) and build Windows
                               images (images/windows.yml). By default all images are built;
@@ -23,9 +23,9 @@ Usage: lab <command> [args]
   image prune [--delete]      List (or delete) old base images that no disk uses.
   up <limit>                  Create the VMs that do not exist, start the VMs that are shut off,
                               and wait until all of them accept connections.
-  provision <limit> [args]    Run playbooks/main.yml. Args go to ansible-playbook.
+  provision <limit> [args]    Run playbooks/main.yml. Args are passed to ansible-playbook.
   run <playbook> <limit> [args]
-                              Run a playbook from playbooks/. Args go to ansible-playbook.
+                              Run a playbook from playbooks/. Args are passed to ansible-playbook.
   stop [limit] [--force] [--timeout seconds]
                               Shut the VMs down and wait up to the timeout (default 120 seconds).
                               With --force, power off the VMs that still run after the timeout.
@@ -125,7 +125,7 @@ def cmd_run(args):
     if not args or "/" in args[0] or not (ROOT / "playbooks" / args[0]).is_file():
         raise LabError(f"lab run requires the file name of a playbook in {ROOT / 'playbooks'}.", 2)
     limit, rest = required_limit(args[1:], "run")
-    exec_playbook(args[0], "-l", limit, *rest)
+    exec_playbook(args[0], *([] if limit == "localhost" else ["-l", limit]), *rest)
 
 
 def existing_limit(limit):

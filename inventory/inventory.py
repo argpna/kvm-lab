@@ -27,7 +27,7 @@ GROUP_VARS_DIR = ROOT / "inventory" / "group_vars"
 GROUP_VARS_ALL = GROUP_VARS_DIR / "all"
 
 ALLOWED_OS = {"linux", "windows"}
-ALLOWED_INTERFACE_ROLES = {"management", "sql"}
+MAC_PREFIX = "02:56"
 
 
 class InventoryValidationError(ValueError):
@@ -146,6 +146,34 @@ def valid_ipv4(value: Any) -> bool:
         return False
 
 
+def derived_mac(ip: str) -> str:
+    """Return the MAC address for an IPv4 address: MAC_PREFIX followed by the address bytes"""
+    return ":".join([MAC_PREFIX, *(f"{byte:02x}" for byte in ipaddress.IPv4Address(ip).packed)])
+
+
+def expand_host(host_name: str, host_vars: Any) -> dict[str, Any]:
+    """Fill in the values that the short host format and a missing os leave out"""
+    host = copy.deepcopy(host_vars or {})
+    if "ip" in host or "network" in host:
+        if "network_interfaces" in host:
+            raise InventoryValidationError(
+                f"Host {host_name}: use either ip and network or network_interfaces, not both"
+            )
+        ip = str(host.pop("ip", "") or "").strip()
+        network = str(host.pop("network", "") or "").strip()
+        if not ip or not network:
+            raise InventoryValidationError(f"Host {host_name}: the short format requires both ip and network")
+        if not valid_ipv4(ip):
+            raise InventoryValidationError(f"Host {host_name}: ip {ip!r} is not a valid IPv4 address")
+        mac = host.get("mac") or derived_mac(ip)
+        host["network_interfaces"] = [{"name": "eth0", "network": network, "ip": ip, "mac": mac}]
+        host.setdefault("ansible_host", ip)
+        host["mac"] = mac
+    if "os" not in host and host.get("image"):
+        host["os"] = "windows" if str(host["image"]).startswith("windows") else "linux"
+    return host
+
+
 def build_group_graph(inventory: dict[str, Any], group_vars: dict[str, dict[str, Any]]) -> dict[str, dict[str, Any]]:
     """Build the group graph from raw inventory and named group vars.
 
@@ -181,7 +209,7 @@ def build_group_graph(inventory: dict[str, Any], group_vars: dict[str, dict[str,
                         f"{seen_host_defs[host_name]!r} and {group_name!r}"
                     )
                 seen_host_defs[host_name] = group_name
-                group["hosts"][host_name] = copy.deepcopy(host_vars or {})
+                group["hosts"][host_name] = expand_host(host_name, host_vars)
 
         members = node.get("members")
         if isinstance(members, list):
@@ -193,6 +221,16 @@ def build_group_graph(inventory: dict[str, Any], group_vars: dict[str, dict[str,
                 walk(child, child_name, group_name)
 
     walk(inventory.get("all", inventory), "all")
+
+    # A host joins the group of its os unless a group above it is that group already.
+    for group_name, group in list(groups.items()):
+        for host_name, host_vars in group["hosts"].items():
+            os_group = str(host_vars.get("os") or "").lower()
+            if os_group in ALLOWED_OS and os_group not in {group_name} | ancestor_groups(groups, group_name):
+                if os_group not in groups:
+                    ensure_group(os_group)["parents"].add("all")
+                    groups["all"]["children"].add(os_group)
+                groups[os_group]["members"].add(host_name)
 
     for group_name, group in groups.items():
         unknown = sorted(group["members"] - set(seen_host_defs))
@@ -306,13 +344,6 @@ def validate_interfaces(host_name: str, host: dict[str, Any]) -> list[dict[str, 
             raise InventoryValidationError(f"Host {host_name}: interface[{idx}] missing required field 'network'")
         if not ip:
             raise InventoryValidationError(f"Host {host_name}: interface[{idx}] missing required field 'ip'")
-        if not role:
-            raise InventoryValidationError(f"Host {host_name}: interface[{idx}] missing required field 'role'")
-        if role not in ALLOWED_INTERFACE_ROLES:
-            expected = ", ".join(sorted(ALLOWED_INTERFACE_ROLES))
-            raise InventoryValidationError(
-                f"Host {host_name}: interface[{idx}] role {role!r} is invalid, expected one of: {expected}"
-            )
         if not valid_ipv4(ip):
             raise InventoryValidationError(f"Host {host_name}: interface[{idx}] ip {ip!r} is not a valid IPv4 address")
         if name in seen_names:
@@ -331,7 +362,7 @@ def validate_interfaces(host_name: str, host: dict[str, Any]) -> list[dict[str, 
                 "network": network,
                 "ip": ip,
                 "mac": mac,
-                "role": role,
+                "role": role or None,
             }
         )
 
@@ -368,12 +399,11 @@ def interface_names(interfaces: list[dict[str, Any]]) -> list[str]:
     return [str(interface.get("name")) for interface in interfaces]
 
 
-def validate_host_contract(host_name: str, host: dict[str, Any], host_groups: list[str], networks: dict[str, Any]) -> list[dict[str, Any]]:
+def validate_host_contract(host_name: str, host: dict[str, Any], networks: dict[str, Any]) -> list[dict[str, Any]]:
     """Validate one host against the resolved inventory rules.
 
-    This checks base host requirements, interface/network consistency, and the
-    extra rules tied to specific group memberships such as control-node and
-    MSSQL AG hosts.
+    This checks the os, the address, the image, and the interfaces and their
+    networks. Rules for particular groups belong to the playbooks of those groups.
     """
     os_name = str(host.get("os") or "").lower()
     if os_name not in ALLOWED_OS:
@@ -398,27 +428,7 @@ def validate_host_contract(host_name: str, host: dict[str, Any], host_groups: li
                 f"Host {host_name}: interface {interface['name']!r} references unknown lab network {network!r}"
             )
 
-    connection_iface = connection_interface(host_name, interfaces, ansible_host)
-    mgmt = management_interface(host_name, interfaces)
-
-    if "control_node" in host_groups or "domain_controller" in host_groups:
-        if mgmt is None:
-            raise InventoryValidationError(
-                f"Host {host_name}: members of control_node or domain_controller must define role='management'"
-            )
-        if mgmt.get("ip") != connection_iface.get("ip"):
-            raise InventoryValidationError(
-                f"Host {host_name}: control_node/domain_controller ansible_host must match the management interface"
-            )
-
-    if "mssql_windows_ag" in host_groups:
-        sql_interfaces = [interface for interface in interfaces if interface.get("role") == "sql"]
-        if not sql_interfaces:
-            raise InventoryValidationError(f"Host {host_name}: members of mssql_windows_ag must define at least one role='sql' interface")
-
-    if "mssql_manage_targets" in host_groups and not host.get("sql_version"):
-        raise InventoryValidationError(f"Host {host_name}: members of mssql_manage_targets must define sql_version")
-
+    connection_interface(host_name, interfaces, ansible_host)
     return interfaces
 
 
@@ -441,7 +451,7 @@ def build_resolved_inventory() -> tuple[dict[str, dict[str, Any]], dict[str, dic
     for host_name, meta in hosts.items():
         host = copy.deepcopy(meta["vars"])
         host["inventory_hostname"] = host_name
-        interfaces = validate_host_contract(host_name, host, meta["groups"], networks)
+        interfaces = validate_host_contract(host_name, host, networks)
         connection_iface = connection_interface(host_name, interfaces, str(host.get("ansible_host")))
         mgmt = management_interface(host_name, interfaces)
         attached = copy.deepcopy(interfaces)

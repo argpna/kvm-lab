@@ -231,6 +231,14 @@ class TestMain(unittest.TestCase):
     def test_help(self):
         self.assertEqual(self.run_main("help"), 0)
 
+    def test_run_with_localhost_passes_no_limit(self):
+        with mock.patch.object(main, "exec_playbook") as run:
+            self.run_main("run", "libvirt-host-network.yml", "localhost", "--check")
+            run.assert_called_once_with("libvirt-host-network.yml", "--check")
+            run.reset_mock()
+            self.run_main("run", "lab-ready.yml", "n1", "--check")
+            run.assert_called_once_with("lab-ready.yml", "-l", "n1", "--check")
+
     def test_parse_options(self):
         options = main.parse_options(["--timeout", "5", "--force"], ("--force",), ("--timeout",))
         self.assertEqual(options, {"--timeout": "5", "--force": True})

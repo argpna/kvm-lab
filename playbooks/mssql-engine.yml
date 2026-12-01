@@ -15,6 +15,12 @@
       cache_valid_time: 3600
 
   pre_tasks:
+    - name: require the SQL Server version of the host
+      ansible.builtin.assert:
+        that:
+          - sql_version is defined
+        fail_msg: "{{ inventory_hostname }} must define sql_version, the SQL Server version to install."
+
     - name: wait for MSSQL Linux host connection
       ansible.builtin.wait_for_connection:
 
@@ -26,6 +32,12 @@
   gather_facts: false
 
   pre_tasks:
+    - name: require the SQL Server version of the host
+      ansible.builtin.assert:
+        that:
+          - sql_version is defined
+        fail_msg: "{{ inventory_hostname }} must define sql_version, the SQL Server version to install."
+
     - name: wait for MSSQL Windows host connection
       ansible.builtin.wait_for_connection:
 
