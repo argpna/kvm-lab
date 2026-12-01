@@ -3,6 +3,7 @@
 #   ansible-playbook playbooks/linux-sql-server.yml
 #   ansible-playbook playbooks/linux-sql-server.yml --limit mssql_linux_ag
 #   ansible-playbook playbooks/linux-sql-server.yml --limit ubuntu2204-sql2022
+#   ansible-playbook playbooks/linux-sql-server.yml --limit ubuntu2204-sql2022 -e mssql_engine_state=absent
 #
 - name: install SQL Server on MSSQL Linux hosts
   hosts: mssql_linux_ag:mssql_linux_matrix
@@ -14,6 +15,12 @@
       cache_valid_time: 3600
 
   pre_tasks:
+    - name: require the SQL Server version of the host
+      ansible.builtin.assert:
+        that:
+          - sql_version is defined
+        fail_msg: "{{ inventory_hostname }} must define sql_version, the SQL Server version to install."
+
     - name: wait for MSSQL Linux host connection
       ansible.builtin.wait_for_connection:
 

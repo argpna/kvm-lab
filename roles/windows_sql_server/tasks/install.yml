@@ -24,6 +24,10 @@
         image_path: "{{ windows_sql_server.media_iso_path }}"
         state: present
       register: windows_sql_server_iso_mount
+      # The volume of a newly mounted ISO can be missing for a few seconds.
+      retries: 5
+      delay: 5
+      until: windows_sql_server_iso_mount is successful
       when: windows_sql_server.media_iso_path | default('', true) | length > 0
 
     - name: set the SQL Server setup media path

@@ -1,7 +1,7 @@
 windows_extras:
   host_shares:
     - name: sqlmedia
-      source: /srv/mssql-media/sql-2022/
+      source: "/srv/mssql-media/sql-{{ sql_version }}/"
       tag: sqlmedia
       guest:
         drive: "S:"
@@ -10,10 +10,7 @@ windows_extras:
 windows_sql_server:
   state: present
   media_path: null
-  media_iso_source_dir: 'S:\'
-  media_iso_filename: SQLServer2022-x64-ENU.iso
-  media_stage_directory_name: sql-server-media
-  dismount_media_after_install: true
+  media_iso_path: "{{ windows_sql_media_staged_iso_path | default('') }}"
   instance_name: MSSQLSERVER
   features:
     - SQLEngine
