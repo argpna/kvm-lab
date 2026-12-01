@@ -26,9 +26,11 @@ Usage: lab <command> [args]
   destroy [limit] [--force]   Delete the VMs, their disks and snapshots after a prompt
                               (--force skips the prompt).
   snapshot create <limit> <name>
-                              Take a snapshot with memory of each running VM.
+                              Take a snapshot of each VM: with memory when the VM runs,
+                              of the disk only when the VM is shut off.
   snapshot revert <limit> <name>
-                              Restore the VMs to a snapshot and set their clocks.
+                              Restore the VMs to a snapshot, start the VMs that are shut off
+                              (the domain controller first) and set the clocks.
   snapshot delete <limit> <name>
                               Delete a snapshot from the VMs that have it.
   status                      List lab VMs.
@@ -72,6 +74,27 @@ resume_paused() {
   local host
   for host in $1; do
     [ "$(vm_state "$host")" != paused ] || virsh -c qemu:///system resume "lab-$host" >/dev/null
+  done
+}
+
+# Print the hosts of $1 whose VM is in the state $2.
+hosts_in_state() {
+  local host
+  for host in $1; do
+    [ "$(vm_state "$host")" != "$2" ] || echo "$host"
+  done
+}
+
+# Start the VMs of $1 that are shut off, the domain controller before the others, and wait for them.
+start_stopped() {
+  local off dc group host
+  off=$(hosts_in_state "$1" "shut off")
+  [ -n "$off" ] || return 0
+  dc=$(resolve_hosts domain_controller)
+  for group in "$(grep -xF "$dc" <<<"$off" || true)" "$(grep -vxF "$dc" <<<"$off" || true)"; do
+    [ -n "$group" ] || continue
+    for host in $group; do virsh -c qemu:///system start "lab-$host" >/dev/null; done
+    ansible-playbook playbooks/lab-wait.yml -l "$(paste -sd, <<<"$group")"
   done
 }
 
@@ -131,13 +154,20 @@ case $cmd in
     case $sub in
       create)
         for host in $hosts; do
-          [ "$(vm_state "$host")" = running ] || { echo "$host is not running." >&2; exit 1; }
+          case $(vm_state "$host") in
+            running | "shut off") ;;
+            *) echo "$host is neither running nor shut off." >&2; exit 1 ;;
+          esac
         done
+        running=$(hosts_in_state "$hosts" running)
         trap 'resume_paused "$hosts"' EXIT
-        for host in $hosts; do virsh -c qemu:///system suspend "lab-$host" >/dev/null; done
+        for host in $running; do virsh -c qemu:///system suspend "lab-$host" >/dev/null; done
         for host in $hosts; do virsh -c qemu:///system snapshot-create-as "lab-$host" "$name"; done
         resume_paused "$hosts"
         trap - EXIT
+        # Only the VMs that were suspended need their clocks set.
+        [ -n "$running" ] || exit 0
+        limit=$(paste -sd, <<<"$running")
         ;;
       revert)
         for host in $hosts; do
@@ -150,6 +180,7 @@ case $cmd in
         done
         for host in $hosts; do virsh -c qemu:///system snapshot-revert "lab-$host" "$name"; done
         resume_paused "$hosts"
+        start_stopped "$hosts"
         ;;
       delete)
         for host in $hosts; do
