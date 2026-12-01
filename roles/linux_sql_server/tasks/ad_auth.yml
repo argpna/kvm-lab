@@ -87,6 +87,10 @@
     state: present
   delegate_to: "{{ domain.controller_host }}"
   become: false
+  # After a domain controller boot, one of two concurrent New-ADUser calls fails with
+  # "A local error has occurred", so the hosts create their accounts one at a time.
+  # Unsure why this works, or if it is just a fluke. To be investigated later.
+  throttle: 1
 
 - name: inspect the SQL Server keytab
   ansible.builtin.command:
