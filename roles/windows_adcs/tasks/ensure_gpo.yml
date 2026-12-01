@@ -1,4 +1,9 @@
 ---
+- name: ensure the Group Policy management feature is installed
+  ansible.windows.win_feature:
+    name: GPMC
+    state: present
+
 - name: manage the auto-enrollment GPO
   become: true
   become_method: ansible.builtin.runas
