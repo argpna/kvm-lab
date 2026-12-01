@@ -46,8 +46,7 @@ Usage: lab <command> [args]
 
 A limit is an Ansible host pattern. Without a limit, stop and destroy apply to every lab VM.
 
-Environment: JOBS (VMs handled in parallel, default 4), STOP_TIMEOUT (default of --timeout),
-LAB_BASE_POOL and LAB_VM_POOL (pool names).
+Environment: JOBS (VMs handled in parallel, default 4), LAB_BASE_POOL and LAB_VM_POOL (pool names).
 """
 
 
@@ -94,8 +93,8 @@ def jobs():
 
 
 def timeout(options):
-    """Seconds from --timeout, or STOP_TIMEOUT, or 120."""
-    value = options.get("--timeout", os.environ.get("STOP_TIMEOUT", "120"))
+    """Seconds from --timeout, or 120."""
+    value = options.get("--timeout", "120")
     if not value.isdigit():
         raise UsageError()
     return int(value)
@@ -204,11 +203,12 @@ def cmd_hosts(args):
     hostvars = inventory["_meta"]["hostvars"]
     names = sorted(name for name in inventory if name not in ("_meta", "all"))
     groups = {name: sorted(group_members(inventory, name)) for name in names}
-    groups = {name: members for name, members in groups.items() if members}
     if as_json:
+        # Empty groups stay in the JSON output, so that a consumer can tell them from unknown names.
         hosts = {name: {"image": data.get("image"), "os": data.get("os")} for name, data in hostvars.items()}
         print(json.dumps({"hosts": hosts, "groups": groups}, indent=2, sort_keys=True))
         return
+    groups = {name: members for name, members in groups.items() if members}
     print("Hosts (name, image):")
     for name, data in sorted(hostvars.items()):
         print(f"  {name:28} {data.get('image', '')}")
