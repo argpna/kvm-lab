@@ -1,0 +1,27 @@
+---
+# Restart the Windows time service and resynchronize the clock (included by lab-clock.yml).
+- name: restart the time service
+  ansible.windows.win_powershell:
+    script: |
+      param([string[]]$Servers)
+      $config = 'HKLM:\SYSTEM\CurrentControlSet\Services\W32Time\Config'
+      Set-ItemProperty -Path $config -Name MaxAllowedPhaseOffset -Value 1 -Type DWord
+      $role = (Get-CimInstance -ClassName Win32_ComputerSystem).DomainRole
+      if ($role -notin 1, 3) {
+        $peers = ($Servers | ForEach-Object { "$_,0x8" }) -join ' '
+        w32tm /config /manualpeerlist:"$peers" /syncfromflags:manual /reliable:yes /update
+      }
+      Restart-Service -Name w32time
+    parameters:
+      Servers: "{{ lab_ntp_servers }}"
+
+- name: synchronize the clock
+  ansible.windows.win_powershell:
+    script: |
+      $result = w32tm /resync
+      $result
+      $Ansible.Failed = -not ($result -match 'completed successfully')
+  register: lab_clock_sync
+  retries: 12
+  delay: 5
+  until: lab_clock_sync is successful

@@ -1,48 +1,34 @@
-# Synchronize the clocks of VMs with their time source.
-- name: synchronize the clock of the domain controller
-  hosts: windows:&domain_controller
+---
+# Synchronize the clocks of VMs with their time source. Domain controllers, found from their domain
+# role, are synchronized before the other Windows guests, which synchronize with a domain controller.
+- name: synchronize the clocks of Windows guests
+  hosts: windows
   gather_facts: false
-  vars: &windows_clock_vars
+  vars:
     lab_ntp_servers:
       - time.cloudflare.com
       - 0.pool.ntp.org
       - 1.pool.ntp.org
-  tasks: &windows_clock_tasks
+  tasks:
     - name: wait for the connection
       ansible.builtin.wait_for_connection:
         timeout: 300
 
-    - name: restart the time service
+    - name: read the domain role
       ansible.windows.win_powershell:
         script: |
-          param([string[]]$Servers)
-          $config = 'HKLM:\SYSTEM\CurrentControlSet\Services\W32Time\Config'
-          Set-ItemProperty -Path $config -Name MaxAllowedPhaseOffset -Value 1 -Type DWord
-          $role = (Get-CimInstance -ClassName Win32_ComputerSystem).DomainRole
-          if ($role -notin 1, 3) {
-            $peers = ($Servers | ForEach-Object { "$_,0x8" }) -join ' '
-            w32tm /config /manualpeerlist:"$peers" /syncfromflags:manual /reliable:yes /update
-          }
-          Restart-Service -Name w32time
-        parameters:
-          Servers: "{{ lab_ntp_servers }}"
+          $Ansible.Changed = $false
+          (Get-CimInstance -ClassName Win32_ComputerSystem).DomainRole
+      register: lab_clock_role
 
-    - name: synchronize the clock
-      ansible.windows.win_powershell:
-        script: |
-          $result = w32tm /resync
-          $result
-          $Ansible.Failed = -not ($result -match 'completed successfully')
-      register: lab_clock_sync
-      retries: 12
-      delay: 5
-      until: lab_clock_sync is successful
+    # DomainRole 4 and 5 are the backup and the primary domain controller.
+    - name: synchronize the clocks of domain controllers
+      ansible.builtin.include_tasks: tasks/lab-clock-windows.yml
+      when: lab_clock_role.output[0] | int in [4, 5]
 
-- name: synchronize the clock of the other Windows guests
-  hosts: windows:!domain_controller
-  gather_facts: false
-  vars: *windows_clock_vars
-  tasks: *windows_clock_tasks
+    - name: synchronize the clocks of the other Windows guests
+      ansible.builtin.include_tasks: tasks/lab-clock-windows.yml
+      when: lab_clock_role.output[0] | int not in [4, 5]
 
 - name: synchronize the clock of Linux guests
   hosts: linux

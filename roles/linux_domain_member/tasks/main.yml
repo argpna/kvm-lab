@@ -12,6 +12,11 @@
       domain must define the lab domain name, the domain controller host/ip
       and the domain admin credentials before a host can join the domain.
 
+- name: wait until the domain controller answers
+  ansible.builtin.include_role:
+    name: windows_common
+    tasks_from: wait_for_domain_controller.yml
+
 - name: install domain member packages on apt platforms
   ansible.builtin.apt:
     name: "{{ linux_domain_member_apt_packages }}"

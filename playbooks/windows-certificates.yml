@@ -15,8 +15,10 @@
           - groups['domain_controller'] | default([]) | length == 1
         fail_msg: "Inventory must define exactly one host in group 'domain_controller'."
 
-    - name: wait for domain controller connection
-      ansible.builtin.wait_for_connection:
+    - name: wait until the domain controller answers
+      ansible.builtin.include_role:
+        name: windows_common
+        tasks_from: wait_for_domain_controller.yml
 
   roles:
     - role: windows_adcs
@@ -48,9 +50,10 @@
           - groups['domain_controller'] | default([]) | length == 1
         fail_msg: "Inventory must define exactly one host in group 'domain_controller'."
 
-    - name: wait for domain controller connection
-      ansible.builtin.wait_for_connection:
-      delegate_to: "{{ groups['domain_controller'][0] }}"
+    - name: wait until the domain controller answers
+      ansible.builtin.include_role:
+        name: windows_common
+        tasks_from: wait_for_domain_controller.yml
 
     - name: query the Active Directory Certificate Services service on the domain controller
       ansible.windows.win_service_info:

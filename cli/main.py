@@ -1,11 +1,12 @@
 """Argument handling and dispatch of the lab commands."""
 
+import json
 import os
 import sys
 
 from . import images, snapshot, vm
 from .common import BASE_POOL, ROOT, LabError, exec_playbook, say, virsh
-from .hosts import existing_vms, load_inventory, resolve
+from .hosts import existing_vms, group_members, load_inventory, resolve, vm_status
 
 USAGE = """\
 Usage: lab <command> [args]
@@ -19,25 +20,34 @@ Usage: lab <command> [args]
                               images whose inputs are unchanged are skipped, and --force
                               builds a new image anyway (run this before "up").
   image list                  List base images in lab-base.
-  up [limit]                  Create VMs and wait until they accept connections.
-  provision [limit] [args]    Run playbooks/main.yml.
-  stop [limit] [--force]      Shut the VMs down (--force powers them off).
-  destroy [limit] [--force]   Delete the VMs, their disks and snapshots after a prompt
-                              (--force skips the prompt).
-  snapshot create <limit> <name>
-                              Take a snapshot of each VM: with memory when the VM runs,
-                              of the disk only when the VM is shut off.
+  image prune [--delete]      List (or delete) old base images that no disk uses.
+  up <limit>                  Create the VMs that do not exist, start the VMs that are shut off,
+                              and wait until all of them accept connections.
+  provision <limit> [args]    Run playbooks/main.yml. Args go to ansible-playbook.
+  run <playbook> <limit> [args]
+                              Run a playbook from playbooks/. Args go to ansible-playbook.
+  stop [limit] [--force] [--timeout seconds]
+                              Shut the VMs down and wait up to the timeout (default 120 seconds).
+                              With --force, power off the VMs that still run after the timeout.
+  destroy [limit] [--force]   Delete the VMs, their disks, snapshots and state files after a
+                              prompt (--force skips the prompt).
+  snapshot create <limit> <name> [--offline] [--timeout seconds]
+                              Take a snapshot of each VM: with memory when the VM runs, of the
+                              disk only when the VM is shut off. With --offline, shut the running
+                              VMs down for a disk snapshot and start them again after it.
   snapshot revert <limit> <name>
-                              Restore the VMs to a snapshot, start the VMs that are shut off
-                              (the domain controller first) and set the clocks.
+                              Restore the VMs to a snapshot, start the VMs that are shut off,
+                              wait until they accept connections and set the clocks.
   snapshot delete <limit> <name>
                               Delete a snapshot from the VMs that have it.
-  status                      List lab VMs.
-  hosts                       List inventory hosts (with their image) and groups.
-  image prune [--delete]      List (or delete) old base images that no disk uses.
+  status [limit] [--json]     List the VMs with their state and snapshots, by default every lab
+                              VM, including VMs that the inventory no longer defines.
+  hosts [--json]              List inventory hosts (with their image) and groups.
 
-Environment: JOBS (VMs handled in parallel, default 4), STOP_TIMEOUT (seconds that stop waits
-for a shutdown, default 120), LAB_BASE_POOL and LAB_VM_POOL (pool names).
+A limit is an Ansible host pattern. Without a limit, stop and destroy apply to every lab VM.
+
+Environment: JOBS (VMs handled in parallel, default 4), STOP_TIMEOUT (default of --timeout),
+LAB_BASE_POOL and LAB_VM_POOL (pool names).
 """
 
 
@@ -55,8 +65,40 @@ def split_limit(args):
     return None, args
 
 
+def parse_options(args, flags=(), valued=()):
+    """Return a dict of the options in args; flags are True when present, valued options hold a string."""
+    options = {}
+    rest = list(args)
+    while rest:
+        option = rest.pop(0)
+        if option in flags and option not in options:
+            options[option] = True
+        elif option in valued and option not in options and rest:
+            options[option] = rest.pop(0)
+        else:
+            raise UsageError()
+    return options
+
+
+def required_limit(args, command):
+    """(limit, other args) for a command that requires a limit."""
+    limit, rest = split_limit(args)
+    if limit is None:
+        message = f'lab {command} requires a limit, a host or group name. Run "lab hosts" to list them.'
+        raise LabError(message, 2)
+    return limit, rest
+
+
 def jobs():
     return int(os.environ.get("JOBS", "4"))
+
+
+def timeout(options):
+    """Seconds from --timeout, or STOP_TIMEOUT, or 120."""
+    value = options.get("--timeout", os.environ.get("STOP_TIMEOUT", "120"))
+    if not value.isdigit():
+        raise UsageError()
+    return int(value)
 
 
 def cmd_host_setup(args):
@@ -64,10 +106,9 @@ def cmd_host_setup(args):
 
 
 def cmd_up(args):
-    limit, rest = split_limit(args)
+    limit, rest = required_limit(args, "up")
     if rest:
         raise UsageError()
-    limit = limit or "all"
     hosts = resolve(limit)
     vm.ensure_key()
     vm.ensure_networks(hosts)
@@ -76,8 +117,15 @@ def cmd_up(args):
 
 
 def cmd_provision(args):
-    limit, rest = split_limit(args)
-    exec_playbook("main.yml", "-l", limit or "all", *rest)
+    limit, rest = required_limit(args, "provision")
+    exec_playbook("main.yml", "-l", limit, *rest)
+
+
+def cmd_run(args):
+    if not args or "/" in args[0] or not (ROOT / "playbooks" / args[0]).is_file():
+        raise LabError(f"lab run requires the file name of a playbook in {ROOT / 'playbooks'}.", 2)
+    limit, rest = required_limit(args[1:], "run")
+    exec_playbook(args[0], "-l", limit, *rest)
 
 
 def existing_limit(limit):
@@ -91,25 +139,20 @@ def existing_limit(limit):
     return ",".join(names)
 
 
-def force_flag(rest):
-    if rest not in ([], ["--force"]):
-        raise UsageError()
-    return rest == ["--force"]
-
-
 def cmd_stop(args):
     limit, rest = split_limit(args)
-    force = force_flag(rest) or os.environ.get("FORCE") == "1"
+    options = parse_options(rest, flags=("--force",), valued=("--timeout",))
+    seconds = timeout(options)
     limit = existing_limit(limit)
     if limit is None:
         return
-    timeout = int(os.environ.get("STOP_TIMEOUT", "120"))
-    vm.for_each(lambda host: vm.stop(host, timeout, force), resolve(limit), jobs())
+    force = options.get("--force", False)
+    vm.for_each(lambda host: vm.stop(host, seconds, force), resolve(limit), jobs())
 
 
 def cmd_destroy(args):
     limit, rest = split_limit(args)
-    force = force_flag(rest)
+    force = parse_options(rest, flags=("--force",)).get("--force", False)
     limit = existing_limit(limit)
     if limit is None:
         return
@@ -122,37 +165,56 @@ def cmd_destroy(args):
 
 
 def cmd_snapshot(args):
-    if len(args) != 3 or args[0] not in ("create", "revert", "delete"):
+    if len(args) < 3 or args[0] not in ("create", "revert", "delete") or args[1].startswith("-"):
         raise UsageError()
-    action, limit, name = args
-    hosts = resolve(limit)
+    action, limit, name, rest = args[0], args[1], args[2], args[3:]
     if action == "create":
-        snapshot.create(hosts, name)
-    elif action == "revert":
-        snapshot.revert(limit, hosts, name)
+        options = parse_options(rest, flags=("--offline",), valued=("--timeout",))
+        offline = options.get("--offline", False)
+        snapshot.create(resolve(limit), name, offline, timeout(options), jobs())
+        return
+    parse_options(rest)
+    if action == "revert":
+        snapshot.revert(limit, resolve(limit), name)
     else:
-        snapshot.delete(hosts, name)
+        snapshot.delete(resolve(limit), name)
 
 
 def cmd_status(args):
-    if args:
-        raise UsageError()
-    for line in virsh("list", "--all").splitlines():
-        if " Name " in line or "lab-" in line:
-            print(line)
+    limit, rest = split_limit(args)
+    as_json = parse_options(rest, flags=("--json",)).get("--json", False)
+    report = vm_status(resolve(limit) if limit else existing_vms())
+    if as_json:
+        print(json.dumps(report, indent=2))
+        return
+    if not report:
+        print("No lab VMs exist.")
+        return
+    width = max(len(item["host"]) for item in report) + 2
+    print(f"{'host'.ljust(width)}{'state'.ljust(13)}snapshots")
+    for item in report:
+        names = [f"{snap['name']} ({'memory' if snap['memory'] else 'disk'})" for snap in item["snapshots"]]
+        note = "" if item["inventory"] else "  (not in the inventory)"
+        print(f"{item['host'].ljust(width)}{item['state'].ljust(13)}{', '.join(names) or '-'}{note}")
 
 
 def cmd_hosts(args):
-    if args:
-        raise UsageError()
+    as_json = parse_options(args, flags=("--json",)).get("--json", False)
     inventory = load_inventory()
+    hostvars = inventory["_meta"]["hostvars"]
+    names = sorted(name for name in inventory if name not in ("_meta", "all"))
+    groups = {name: sorted(group_members(inventory, name)) for name in names}
+    groups = {name: members for name, members in groups.items() if members}
+    if as_json:
+        hosts = {name: {"image": data.get("image"), "os": data.get("os")} for name, data in hostvars.items()}
+        print(json.dumps({"hosts": hosts, "groups": groups}, indent=2, sort_keys=True))
+        return
     print("Hosts (name, image):")
-    for name, data in sorted(inventory["_meta"]["hostvars"].items()):
+    for name, data in sorted(hostvars.items()):
         print(f"  {name:28} {data.get('image', '')}")
     print("Groups:")
-    for name, group in sorted(inventory.items()):
-        if name not in ("_meta", "all") and group.get("hosts"):
-            print(f"  {name:28} {len(group['hosts'])} hosts")
+    for name, members in groups.items():
+        print(f"  {name:28} {len(members)} hosts")
 
 
 def cmd_image(args):
@@ -162,21 +224,16 @@ def cmd_image(args):
     elif action == "build":
         images.build([arg for arg in rest if arg != "--force"], "--force" in rest)
     elif action == "prune":
-        images.prune(force_flag_delete(rest))
+        images.prune(parse_options(rest, flags=("--delete",)).get("--delete", False))
     else:
         raise UsageError()
-
-
-def force_flag_delete(rest):
-    if rest not in ([], ["--delete"]):
-        raise UsageError()
-    return rest == ["--delete"]
 
 
 COMMANDS = {
     "host-setup": cmd_host_setup,
     "up": cmd_up,
     "provision": cmd_provision,
+    "run": cmd_run,
     "stop": cmd_stop,
     "destroy": cmd_destroy,
     "snapshot": cmd_snapshot,
@@ -191,6 +248,9 @@ def main(argv=None):
     argv = sys.argv[1:] if argv is None else argv
     os.chdir(ROOT)
     os.environ["PATH"] = f"{ROOT / '.venv' / 'bin'}{os.pathsep}{os.environ.get('PATH', '')}"
+    # Ansible uses the configuration and the collections of the lab, whatever the caller has set.
+    os.environ["ANSIBLE_CONFIG"] = str(ROOT / "ansible.cfg")
+    os.environ["ANSIBLE_COLLECTIONS_PATH"] = str(ROOT / ".ansible" / "collections")
     if argv and argv[0] in ("-h", "--help", "help"):
         print(USAGE, end="")
         return 0

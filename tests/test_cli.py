@@ -3,7 +3,9 @@
 import contextlib
 import hashlib
 import io
+import tempfile
 import unittest
+from pathlib import Path
 from unittest import mock
 
 from cli import hosts, images, main, snapshot, vm
@@ -34,11 +36,16 @@ class FakeLab:
     def playbook(self, name, *args):
         self.log.append((name, args[-1]))
 
+    def stop(self, host, timeout, force):
+        self.log.append(("stop", host))
+        self.states[host] = "shut off"
+
     def patch(self, module):
         """Patch the virsh helpers that a cli module imported."""
         stack = contextlib.ExitStack()
         for attr, fake in (("virsh", self.virsh), ("vm_state", self.state), ("call", self.call),
-                           ("playbook", self.playbook), ("exec_playbook", self.playbook)):
+                           ("playbook", self.playbook), ("exec_playbook", self.playbook),
+                           ("stop", self.stop)):
             if hasattr(module, attr):
                 stack.enter_context(mock.patch.object(module, attr, fake))
         return stack
@@ -51,6 +58,25 @@ class TestHosts(unittest.TestCase):
 
     def test_parse_list_hosts_without_match(self):
         self.assertEqual(hosts.parse_list_hosts("  hosts (0):\n"), [])
+
+    def test_group_members_include_child_groups(self):
+        inventory = {
+            "windows": {"children": ["domain_controller", "members"]},
+            "domain_controller": {"hosts": ["dc"]},
+            "members": {"hosts": ["n1", "n2"]},
+        }
+        self.assertEqual(hosts.group_members(inventory, "windows"), {"dc", "n1", "n2"})
+        self.assertEqual(hosts.group_members(inventory, "missing"), set())
+
+    def test_parse_snapshots_flags_memory(self):
+        output = (
+            " Name   Creation Time               State\n"
+            "---------------------------------------------\n"
+            " base   2026-12-01 03:49:11 +0000   shutoff\n"
+            " suite  2026-12-01 03:51:24 +0000   paused\n"
+        )
+        expected = [{"name": "base", "memory": False}, {"name": "suite", "memory": True}]
+        self.assertEqual(hosts.parse_snapshots(output), expected)
 
 
 class TestImages(unittest.TestCase):
@@ -123,12 +149,24 @@ class TestSnapshot(unittest.TestCase):
             snapshot.create(["n1"], "base")
         self.assertEqual(lab.log, [])
 
-    def test_start_stopped_starts_the_controller_first(self):
-        lab = FakeLab({"dc": "shut off", "n1": "shut off", "n2": "running"})
-        with lab.patch(snapshot), mock.patch.object(snapshot, "resolve", return_value=["dc"]):
-            snapshot.start_stopped(["n1", "dc", "n2"])
-        expected = [("start", "dc"), ("lab-wait.yml", "dc"), ("start", "n1"), ("lab-wait.yml", "n1")]
+    def test_create_offline_stops_and_starts_the_running_vms(self):
+        lab = FakeLab({"n1": "running", "n2": "shut off"})
+        with lab.patch(snapshot):
+            snapshot.create(["n1", "n2"], "base", offline=True)
+        expected = [
+            ("stop", "n1"),
+            ("snapshot-create-as", "n1"),
+            ("snapshot-create-as", "n2"),
+            ("start", "n1"),
+            ("lab-ready.yml", "n1"),
+        ]
         self.assertEqual(lab.log, expected)
+
+    def test_start_stopped_starts_all_shut_off_vms_together(self):
+        lab = FakeLab({"dc": "shut off", "n1": "shut off", "n2": "running"})
+        with lab.patch(snapshot):
+            snapshot.start_stopped(["n1", "dc", "n2"])
+        self.assertEqual(lab.log, [("start", "n1"), ("start", "dc"), ("lab-ready.yml", "n1,dc")])
 
 
 class TestVm(unittest.TestCase):
@@ -147,6 +185,20 @@ class TestVm(unittest.TestCase):
         with mock.patch.object(vm, "virsh", virsh):
             with self.assertRaises(LabError):
                 vm.stop("n1", 0, False)
+
+    def test_destroy_removes_the_host_and_state_files(self):
+        with tempfile.TemporaryDirectory() as state:
+            state = Path(state)
+            (state / "hosts").mkdir()
+            (state / "state").mkdir()
+            names = ("hosts/n1.json", "state/n1.tfstate", "state/n1.tfstate.backup")
+            files = [state / name for name in names]
+            for path in files:
+                path.write_text("{}")
+            with mock.patch.object(vm, "STATE", state), mock.patch.object(vm, "tofu"), \
+                    mock.patch.object(vm, "succeeds", return_value=False):
+                vm.destroy("n1")
+            self.assertEqual([path for path in files if path.exists()], [])
 
     def test_for_each_runs_every_host_and_names_the_failures(self):
         done = []
@@ -169,12 +221,22 @@ class TestMain(unittest.TestCase):
 
     def test_usage_errors(self):
         for argv in ([], ["bogus"], ["snapshot", "create", "x"], ["snapshot", "copy", "x", "y"],
-                     ["image", "prune", "--force"], ["stop", "x", "--now"], ["up", "a", "b"]):
+                     ["image", "prune", "--force"], ["stop", "x", "--now"], ["up", "a", "b"], ["up"],
+                     ["provision", "--tags", "x"], ["run", "no-such-playbook.yml", "all"],
+                     ["run", "lab-ready.yml"], ["stop", "x", "--timeout", "soon"],
+                     ["snapshot", "revert", "x", "y", "--offline"], ["status", "x", "--yaml"]):
             with self.subTest(argv=argv):
                 self.assertEqual(self.run_main(*argv), 2)
 
     def test_help(self):
         self.assertEqual(self.run_main("help"), 0)
+
+    def test_parse_options(self):
+        options = main.parse_options(["--timeout", "5", "--force"], ("--force",), ("--timeout",))
+        self.assertEqual(options, {"--timeout": "5", "--force": True})
+        for args in (["--force", "--force"], ["--timeout"], ["--other"]):
+            with self.subTest(args=args), self.assertRaises(LabError):
+                main.parse_options(args, ("--force",), ("--timeout",))
 
     def test_split_limit(self):
         self.assertEqual(main.split_limit(["n1", "--force"]), ("n1", ["--force"]))

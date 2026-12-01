@@ -38,21 +38,25 @@ is activated.
 | `lab image build [--force] [name ...]` | Download the Linux images in `images/linux.yml` and build the Windows images in `images/windows.yml`. |
 | `lab image list` | List the base images. |
 | `lab image prune [--delete]` | List old base images that no disk uses. With `--delete`, the command deletes the old base images. |
-| `lab up [limit]` | Create the VMs, and wait until the VMs accept connections. |
-| `lab provision [limit] [args]` | Run `playbooks/main.yml`. The command passes `args` to `ansible-playbook`. |
-| `lab stop [limit] [--force]` | Shut the VMs down. With `--force`, the command powers the VMs off. |
-| `lab destroy [limit] [--force]` | Delete the VMs and their snapshots. The command asks for confirmation unless `--force` is set. |
-| `lab snapshot create <limit> <name>` | Take a snapshot of each VM. A running VM is saved with its memory, and a shut off VM is saved without memory. |
-| `lab snapshot revert <limit> <name>` | Restore the VMs to the snapshot, start the VMs that are shut off (the domain controller first), and set the clocks. |
+| `lab up <limit>` | Create the VMs that do not exist, start the VMs that are shut off, and wait until the VMs accept connections. |
+| `lab provision <limit> [args]` | Run `playbooks/main.yml`. The command passes `args` to `ansible-playbook`. |
+| `lab run <playbook> <limit> [args]` | Run a playbook from `playbooks/`. The command passes `args` to `ansible-playbook`. |
+| `lab stop [limit] [--force] [--timeout seconds]` | Shut the VMs down and wait up to the timeout, 120 seconds by default. With `--force`, the command powers off the VMs that still run after the timeout. |
+| `lab destroy [limit] [--force]` | Delete the VMs, their snapshots and their state files. The command asks for confirmation unless `--force` is set. |
+| `lab snapshot create <limit> <name> [--offline] [--timeout seconds]` | Take a snapshot of each VM. A running VM is saved with its memory, and a shut off VM is saved without memory. With `--offline`, the command shuts the running VMs down, saves them without memory, and starts them again. |
+| `lab snapshot revert <limit> <name>` | Restore the VMs to the snapshot, start the VMs that are shut off, wait until they accept connections, and set the clocks. |
 | `lab snapshot delete <limit> <name>` | Delete the snapshot from the VMs that have it. |
-| `lab status` | List the lab VMs. |
-| `lab hosts` | List the inventory hosts and groups. |
+| `lab status [limit] [--json]` | List the VMs with their state and snapshots. Without a limit, the command lists every lab VM, including VMs that the inventory no longer defines. |
+| `lab hosts [--json]` | List the inventory hosts and groups. |
 
 ### Limits
 
 A limit is an Ansible host pattern: a host, a group, `host1,host2`, or a wildcard pattern. Run
-`lab hosts` to list the inventory hosts. When the limit is omitted, `up`, `provision`, `stop`, and
-`destroy` apply to all hosts.
+`lab hosts` to list the inventory hosts. `up`, `provision` and `run` require a limit. When the limit
+is omitted, `stop` and `destroy` apply to every lab VM.
+
+The lab commands run Ansible with the configuration and the collections of this repository, even
+when the environment of the caller sets `ANSIBLE_CONFIG` or `ANSIBLE_COLLECTIONS_PATH`.
 
 ## Base images
 

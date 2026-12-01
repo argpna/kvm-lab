@@ -87,7 +87,7 @@ def tofu(action, host):
         "base_pool": BASE_POOL,
         "vm_pool": VM_POOL,
     }
-    args = ["-no-color", "-input=false", f"-state={STATE / 'state' / f'{host}.tfstate'}"]
+    args = ["-no-color", "-input=false", f"-state={host_files(host)[1]}"]
     for key, value in variables.items():
         args += ["-var", f"{key}={value}"]
     code = stream(["tofu", f"-chdir={ROOT / 'tofu'}", action, "-auto-approve", *args], f"{host}: ")
@@ -100,11 +100,19 @@ def up(host):
 
 
 def destroy(host):
-    """Delete the snapshots of the VM, then the VM and its disks."""
+    """Delete the snapshots of the VM, then the VM, its disks, its host file and its state files."""
     if succeeds("dominfo", domain(host)):
         for snapshot in virsh("snapshot-list", domain(host), "--name").split():
             call([*VIRSH, "snapshot-delete", domain(host), snapshot])
     tofu("destroy", host)
+    for path in host_files(host):
+        path.unlink(missing_ok=True)
+
+
+def host_files(host):
+    """Return the host file and the OpenTofu state files that the lab keeps for a host."""
+    state = STATE / "state" / f"{host}.tfstate"
+    return [STATE / "hosts" / f"{host}.json", state, state.with_name(f"{state.name}.backup")]
 
 
 def stop(host, timeout, force):

@@ -3,7 +3,7 @@
 import functools
 import importlib.util
 
-from .common import DOMAIN_PREFIX, ROOT, LabError, run, virsh
+from .common import DOMAIN_PREFIX, ROOT, LabError, domain, run, virsh
 
 
 @functools.cache
@@ -42,3 +42,35 @@ def existing_vms():
     """Inventory names of the lab VMs that libvirt defines."""
     names = virsh("list", "--all", "--name").split()
     return [name[len(DOMAIN_PREFIX):] for name in names if name.startswith(DOMAIN_PREFIX)]
+
+
+def group_members(inventory, name):
+    """Return the hosts of a group and of its child groups."""
+    group = inventory.get(name, {})
+    members = set(group.get("hosts", []))
+    for child in group.get("children", []):
+        members |= group_members(inventory, child)
+    return members
+
+
+def parse_snapshots(output):
+    """Return the snapshots in the output of virsh snapshot-list with a flag for included memory."""
+    snapshots = []
+    for line in output.splitlines()[2:]:
+        fields = line.split()
+        if fields:
+            # The last column is the state of the VM at the snapshot; shutoff means a disk snapshot.
+            snapshots.append({"name": fields[0], "memory": fields[-1] != "shutoff"})
+    return snapshots
+
+
+def vm_status(hosts):
+    """Return the state and the snapshots of the VM of every host; a host without a VM is "not created"."""
+    known = load_inventory()["_meta"]["hostvars"]
+    report = []
+    for host in hosts:
+        state = virsh("domstate", domain(host), check=False).strip() or "not created"
+        listing = "" if state == "not created" else virsh("snapshot-list", domain(host))
+        snapshots = parse_snapshots(listing)
+        report.append({"host": host, "state": state, "inventory": host in known, "snapshots": snapshots})
+    return report

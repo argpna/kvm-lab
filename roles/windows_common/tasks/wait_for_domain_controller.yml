@@ -1,0 +1,35 @@
+---
+# Wait until the domain controller answers directory queries and resolves its SRV record. Plays that
+# use the domain include this file before they use it, for example after a restore of the
+# domain controller.
+- name: wait for the domain controller connection
+  ansible.builtin.wait_for_connection:
+    timeout: 900
+  delegate_to: "{{ domain.controller_host }}"
+  become: false
+  run_once: true
+
+- name: wait for Active Directory and its DNS records
+  ansible.windows.win_powershell:
+    script: |
+      $ErrorActionPreference = 'Stop'
+      $Ansible.Changed = $false
+      $domain = (Get-ADDomain).DNSRoot
+      Resolve-DnsName -Type SRV -Name "_ldap._tcp.dc._msdcs.$domain" | Out-Null
+  delegate_to: "{{ domain.controller_host }}"
+  become: false
+  run_once: true
+  register: windows_common_domain_controller_wait
+  retries: 60
+  delay: 5
+  until: windows_common_domain_controller_wait is successful
+
+# runas become uses the Secondary Logon service, which is stopped after a boot. Concurrent become
+# tasks on the domain controller that start it at the same time can fail with Win32 error 1056.
+- name: start the Secondary Logon service for become tasks on the domain controller
+  ansible.windows.win_service:
+    name: seclogon
+    state: started
+  delegate_to: "{{ domain.controller_host }}"
+  become: false
+  run_once: true

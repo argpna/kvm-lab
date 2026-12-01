@@ -8,6 +8,13 @@ keep DNS registration enabled only on the adapter, and remove unexpected A
 records for the current hostname from the AD DNS zone while keeping the intended
 lab IP.
 
+`tasks/wait_for_domain_controller.yml` waits until the domain controller answers
+directory queries and resolves its SRV record, and starts the Secondary Logon
+service that runas become tasks on the domain controller use. The domain member
+roles and the certificate plays include it before they use the domain, so that
+they work right after a restore of the domain controller. It runs once per play,
+delegated to `domain.controller_host`.
+
 ## Role modules
 
 * `win_connection_adapter_info`: Finds enabled adapters assigned to an IP
@@ -27,6 +34,7 @@ lab IP.
 * `domain.name`: Required by the DNS cleanup helper.
 * `domain.admin.upn`: Required by the DNS cleanup helper.
 * `domain.admin.password`: Required by the DNS cleanup helper.
+* `domain.controller_host`: Required by the domain controller wait helper.
 
 ## Example
 
@@ -49,4 +57,9 @@ lab IP.
       ansible.builtin.include_role:
         name: windows_common
         tasks_from: cleanup_host_dns_records.yml
+
+    - name: wait until the domain controller answers
+      ansible.builtin.include_role:
+        name: windows_common
+        tasks_from: wait_for_domain_controller.yml
 ```

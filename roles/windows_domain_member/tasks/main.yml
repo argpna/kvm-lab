@@ -8,6 +8,11 @@
       - domain.admin.upn is defined
       - domain.admin.password is defined
 
+- name: wait until the domain controller answers
+  ansible.builtin.include_role:
+    name: windows_common
+    tasks_from: wait_for_domain_controller.yml
+
 - name: point the member adapter DNS at the domain controller
   ansible.windows.win_dns_client:
     adapter_names: "{{ windows_common_connection_adapter_name }}"
