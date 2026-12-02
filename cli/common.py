@@ -30,6 +30,14 @@ def say(text, err=False):
         print(text, file=sys.stderr if err else sys.stdout, flush=True)
 
 
+def confirm(question):
+    """Ask a yes or no question on the terminal; anything other than y or Y, or no input, means no."""
+    try:
+        return input(f"{question} [y/N] ").strip() in ("y", "Y")
+    except EOFError:
+        return False
+
+
 def run(cmd, check=True):
     """Run a command and return its standard output."""
     proc = subprocess.run(cmd, capture_output=True, text=True, check=False)

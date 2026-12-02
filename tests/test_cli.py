@@ -75,7 +75,10 @@ class TestHosts(unittest.TestCase):
             " base   2026-12-01 03:49:11 +0000   shutoff\n"
             " suite  2026-12-01 03:51:24 +0000   paused\n"
         )
-        expected = [{"name": "base", "memory": False}, {"name": "suite", "memory": True}]
+        expected = [
+            {"name": "base", "created": "2026-12-01 03:49:11 +0000", "memory": False},
+            {"name": "suite", "created": "2026-12-01 03:51:24 +0000", "memory": True},
+        ]
         self.assertEqual(hosts.parse_snapshots(output), expected)
 
 
@@ -214,6 +217,27 @@ class TestVm(unittest.TestCase):
         self.assertEqual(sorted(done), ["a", "bad", "c"])
 
 
+class TestSnapshotGroups(unittest.TestCase):
+    def test_group_snapshots_by_name_and_kind(self):
+        def snap(name, created, memory):
+            return {"name": name, "created": created, "memory": memory}
+
+        report = [
+            {"host": "dc", "snapshots": [snap("base", "2026-12-01 03:49:11 +0000", False)]},
+            {"host": "n1", "snapshots": [snap("base", "2026-12-01 03:48:02 +0000", False),
+                                         snap("suite", "2026-12-01 04:10:00 +0000", True)]},
+            {"host": "n2", "snapshots": [snap("base", "2026-12-01 03:50:40 +0000", True)]},
+            {"host": "n3", "snapshots": []},
+        ]
+        groups = snapshot.group_snapshots(report)
+        summary = [(group["name"], group["memory"], group["created"], group["hosts"]) for group in groups]
+        self.assertEqual(summary, [
+            ("base", False, "2026-12-01 03:48:02 +0000", ["dc", "n1"]),
+            ("base", True, "2026-12-01 03:50:40 +0000", ["n2"]),
+            ("suite", True, "2026-12-01 04:10:00 +0000", ["n1"]),
+        ])
+
+
 class TestMain(unittest.TestCase):
     def run_main(self, *argv):
         with contextlib.redirect_stdout(io.StringIO()), contextlib.redirect_stderr(io.StringIO()):
@@ -221,12 +245,32 @@ class TestMain(unittest.TestCase):
 
     def test_usage_errors(self):
         for argv in ([], ["bogus"], ["snapshot", "create", "x"], ["snapshot", "copy", "x", "y"],
-                     ["image", "prune", "--force"], ["stop", "x", "--now"], ["up", "a", "b"], ["up"],
+                     ["image", "prune", "--delete"], ["stop", "x", "--now"], ["up", "a", "b"], ["up"],
                      ["provision", "--tags", "x"], ["run", "no-such-playbook.yml", "all"],
                      ["run", "lab-ready.yml"], ["stop", "x", "--timeout", "soon"],
-                     ["snapshot", "revert", "x", "y", "--offline"], ["status", "x", "--yaml"]):
+                     ["snapshot", "revert", "x", "y", "--offline"], ["status", "x", "--yaml"],
+                     ["snapshot", "list", "x", "--yaml"]):
             with self.subTest(argv=argv):
                 self.assertEqual(self.run_main(*argv), 2)
+
+    def test_image_prune_deletes_after_confirmation_or_with_force(self):
+        candidates = [("a-202601010000.qcow2", "a-202603010000.qcow2")]
+        cases = ((["--force"], None, True), ([], "y", True), ([], "n", False), ([], EOFError, False))
+        for argv, answer, deleted in cases:
+            with self.subTest(argv=argv, answer=answer), \
+                    mock.patch.object(images, "prune_candidates", return_value=candidates), \
+                    mock.patch.object(images, "delete_volumes") as delete, \
+                    mock.patch("builtins.input", side_effect=[answer]) as ask:
+                code = self.run_main("image", "prune", *argv)
+                self.assertEqual(code, 0 if deleted else 1)
+                self.assertEqual(delete.called, deleted)
+                self.assertEqual(ask.called, not argv)
+
+    def test_image_prune_without_candidates_does_not_ask(self):
+        with mock.patch.object(images, "prune_candidates", return_value=[]), \
+                mock.patch.object(images, "delete_volumes") as delete, mock.patch("builtins.input") as ask:
+            self.assertEqual(self.run_main("image", "prune"), 0)
+        self.assertFalse(delete.called or ask.called)
 
     def test_help(self):
         self.assertEqual(self.run_main("help"), 0)

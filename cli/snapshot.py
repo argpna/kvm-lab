@@ -68,6 +68,21 @@ def revert(limit, hosts, name):
     exec_playbook("lab-clock.yml", "-l", limit)
 
 
+def group_snapshots(report):
+    """Group the snapshots of a vm_status report by name and kind, with the hosts that have each one.
+
+    The creation time of a group is the earliest creation time of its snapshots.
+    """
+    groups = {}
+    for item in report:
+        for snap in item["snapshots"]:
+            empty = {"name": snap["name"], "memory": snap["memory"], "created": snap["created"], "hosts": []}
+            group = groups.setdefault((snap["name"], snap["memory"]), empty)
+            group["created"] = min(group["created"], snap["created"])
+            group["hosts"].append(item["host"])
+    return sorted(groups.values(), key=lambda group: (group["created"], group["name"]))
+
+
 def delete(hosts, name):
     """Delete the snapshot from the VMs that have it."""
     for host in hosts:

@@ -54,13 +54,14 @@ def group_members(inventory, name):
 
 
 def parse_snapshots(output):
-    """Return the snapshots in the output of virsh snapshot-list with a flag for included memory."""
+    """Return the snapshots in the output of virsh snapshot-list with the creation time and a memory flag."""
     snapshots = []
     for line in output.splitlines()[2:]:
         fields = line.split()
         if fields:
             # The last column is the state of the VM at the snapshot; shutoff means a disk snapshot.
-            snapshots.append({"name": fields[0], "memory": fields[-1] != "shutoff"})
+            created = " ".join(fields[1:-1])
+            snapshots.append({"name": fields[0], "created": created, "memory": fields[-1] != "shutoff"})
     return snapshots
 
 

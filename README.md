@@ -14,7 +14,7 @@ stored in a libvirt pool.
 `jq`, creates the libvirt pools `lab-base` and `lab-vms`, and installs OpenTofu in
 `/usr/local/bin/tofu`.
 
-The lab commands that change libvirt networks also run `sudo`, setting up passwordless `sudo` is
+The lab commands that change libvirt networks also run `sudo`. Setting up passwordless `sudo` is
 recommended.
 
 ## Get started
@@ -37,12 +37,13 @@ is activated.
 | `lab host-setup [args]` | Install and configure the host prerequisites. The command passes `args` to `ansible-playbook`. |
 | `lab image build [--force] [name ...]` | Download the Linux images in `images/linux.yml` and build the Windows images in `images/windows.yml`. |
 | `lab image list` | List the base images. |
-| `lab image prune [--delete]` | List old base images that no disk uses. With `--delete`, the command deletes the old base images. |
+| `lab image prune [--force]` | List the old base images that no VM disk uses and delete them after a prompt. With `--force`, the command deletes them without a prompt. |
 | `lab up <limit>` | Create the VMs that do not exist, start the VMs that are shut off, and wait until the VMs accept connections. |
 | `lab provision <limit> [args]` | Run `playbooks/main.yml`. The command passes `args` to `ansible-playbook`. |
 | `lab run <playbook> <limit> [args]` | Run a playbook from `playbooks/`. The command passes `args` to `ansible-playbook`. |
-| `lab stop [limit] [--force] [--timeout seconds]` | Shut the VMs down and wait up to the timeout, 120 seconds by default. With `--force`, the command powers off the VMs that still run after the timeout. |
+| `lab stop [limit] [--force] [--timeout seconds]` | Shut the VMs down and wait up to the timeout, which is 120 seconds by default. With `--force`, the command powers off the VMs that still run after the timeout. |
 | `lab destroy [limit] [--force]` | Delete the VMs, their snapshots and their state files. The command asks for confirmation unless `--force` is set. |
+| `lab snapshot list [limit] [--json]` | List the snapshots with their kind (memory or disk), creation time and VMs. |
 | `lab snapshot create <limit> <name> [--offline] [--timeout seconds]` | Take a snapshot of each VM. A running VM is saved with its memory, and a shut off VM is saved without memory. With `--offline`, the command shuts the running VMs down, saves them without memory, and starts them again. |
 | `lab snapshot revert <limit> <name>` | Restore the VMs to the snapshot, start the VMs that are shut off, wait until they accept connections, and set the clocks. |
 | `lab snapshot delete <limit> <name>` | Delete the snapshot from the VMs that have it. |
@@ -80,8 +81,8 @@ the files in `images/windows/`. On the next run, the command skips an image when
 unchanged since the command built the newest file for that image. If the checksum has changed, or if
 you pass `--force`, the command builds a new image file.
 
-Run `lab image prune` to list old images that no VM uses. Pass `--delete` with `lab image prune` to
-delete the old image files.
+Run `lab image prune` to delete old images that no VM uses. The command lists them and asks for
+confirmation before it deletes them, unless `--force` is set.
 
 If you delete `.lab/images/`, the next `lab image build` rebuilds every image again. Downloads are
 cached in `~/.cache/kvm-lab`.

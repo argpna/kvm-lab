@@ -214,20 +214,20 @@ def prune_plan(volumes, backing):
     return plan
 
 
-def prune(delete):
-    """List, or delete, the old base images that no disk uses."""
-    found = False
+def prune_candidates():
+    """Old base images that no disk uses; print the old images that a disk still uses."""
+    candidates = []
     for name, latest, kept in prune_plan(pool_volumes(BASE_POOL), backing_files()):
         if kept:
             say(f"Keeping {name} because a disk in {VM_POOL} uses it.")
-            continue
-        found = True
-        if delete:
-            call([*VIRSH, "vol-delete", "--pool", BASE_POOL, name])
-            (RECORDS / f"{name}.fingerprint").unlink(missing_ok=True)
         else:
-            say(f"Would delete {name} because the newest volume is {latest}.")
-    if not found:
-        say("Nothing to prune.")
-    elif not delete:
-        say("Run 'lab image prune --delete' to delete these volumes.")
+            candidates.append((name, latest))
+    return candidates
+
+
+def delete_volumes(names):
+    """Delete base image volumes and their fingerprint records."""
+    for name in names:
+        call([*VIRSH, "vol-delete", "--pool", BASE_POOL, name])
+        (RECORDS / f"{name}.fingerprint").unlink(missing_ok=True)
+        say(f"Deleted {name}.")

@@ -5,7 +5,7 @@ import os
 import sys
 
 from . import images, snapshot, vm
-from .common import BASE_POOL, ROOT, LabError, exec_playbook, say, virsh
+from .common import BASE_POOL, ROOT, LabError, confirm, exec_playbook, say, virsh
 from .hosts import existing_vms, group_members, load_inventory, resolve, vm_status
 
 USAGE = """\
@@ -20,7 +20,8 @@ Usage: lab <command> [args]
                               images whose inputs are unchanged are skipped, and --force
                               builds a new image anyway (run this before "up").
   image list                  List base images in lab-base.
-  image prune [--delete]      List (or delete) old base images that no disk uses.
+  image prune [--force]       Delete the old base images that no disk uses after a prompt
+                              (--force skips the prompt).
   up <limit>                  Create the VMs that do not exist, start the VMs that are shut off,
                               and wait until all of them accept connections.
   provision <limit> [args]    Run playbooks/main.yml. Args are passed to ansible-playbook.
@@ -31,6 +32,9 @@ Usage: lab <command> [args]
                               With --force, power off the VMs that still run after the timeout.
   destroy [limit] [--force]   Delete the VMs, their disks, snapshots and state files after a
                               prompt (--force skips the prompt).
+  snapshot list [limit] [--json]
+                              List the snapshots with their kind (memory or disk), creation time
+                              and VMs, by default of every lab VM.
   snapshot create <limit> <name> [--offline] [--timeout seconds]
                               Take a snapshot of each VM: with memory when the VM runs, of the
                               disk only when the VM is shut off. With --offline, shut the running
@@ -158,12 +162,34 @@ def cmd_destroy(args):
     hosts = resolve(limit)
     if not force:
         print(f"This will delete these VMs, their disks and snapshots: {' '.join(hosts)}")
-        if input("Continue? [y/N] ").strip() not in ("y", "Y"):
+        if not confirm("Continue?"):
             raise LabError("Cancelled.")
     vm.for_each(vm.destroy, hosts, jobs())
 
 
+def snapshot_list(args):
+    """Print the snapshots of the VMs in the limit, or of every lab VM, grouped by name and kind."""
+    limit, rest = split_limit(args)
+    as_json = parse_options(rest, flags=("--json",)).get("--json", False)
+    groups = snapshot.group_snapshots(vm_status(resolve(limit) if limit else existing_vms()))
+    if as_json:
+        print(json.dumps(groups, indent=2))
+        return
+    if not groups:
+        print("No snapshots exist.")
+        return
+    width = max(len(group["name"]) for group in groups) + 2
+    print(f"{'snapshot'.ljust(width)}{'kind'.ljust(8)}{'created'.ljust(27)}hosts")
+    for group in groups:
+        kind = "memory" if group["memory"] else "disk"
+        hosts = ", ".join(group["hosts"])
+        print(f"{group['name'].ljust(width)}{kind.ljust(8)}{group['created'].ljust(27)}{hosts}")
+
+
 def cmd_snapshot(args):
+    if args and args[0] == "list":
+        snapshot_list(args[1:])
+        return
     if len(args) < 3 or args[0] not in ("create", "revert", "delete") or args[1].startswith("-"):
         raise UsageError()
     action, limit, name, rest = args[0], args[1], args[2], args[3:]
@@ -217,6 +243,19 @@ def cmd_hosts(args):
         print(f"  {name:28} {len(members)} hosts")
 
 
+def image_prune(force):
+    """Delete the old base images that no disk uses, after a prompt unless force is set."""
+    candidates = images.prune_candidates()
+    if not candidates:
+        say("Nothing to prune.")
+        return
+    for name, latest in candidates:
+        print(f"{name} is replaced by {latest}.")
+    if not force and not confirm("Delete these base images?"):
+        raise LabError("Cancelled.")
+    images.delete_volumes([name for name, _ in candidates])
+
+
 def cmd_image(args):
     action, rest = (args[0], args[1:]) if args else ("", [])
     if action == "list" and not rest:
@@ -224,7 +263,7 @@ def cmd_image(args):
     elif action == "build":
         images.build([arg for arg in rest if arg != "--force"], "--force" in rest)
     elif action == "prune":
-        images.prune(parse_options(rest, flags=("--delete",)).get("--delete", False))
+        image_prune(parse_options(rest, flags=("--force",)).get("--force", False))
     else:
         raise UsageError()
 
