@@ -73,8 +73,10 @@
       $ErrorActionPreference = 'Stop'
       $launchctl = '{{ windows_guest_tools_winfsp_launchctl_path }}'
       {% for share in windows_extras.host_shares %}
-      & $launchctl stop virtiofs 'viofs{{ share.guest.drive[0] }}' 2>$null | Out-Null
-      & $launchctl start virtiofs 'viofs{{ share.guest.drive[0] }}' '{{ share.tag }}' '\\.\{{ share.guest.drive }}'
+      if (-not (Test-Path '{{ share.guest.drive }}\')) {
+          & $launchctl stop virtiofs 'viofs{{ share.guest.drive[0] }}' 2>$null | Out-Null
+          & $launchctl start virtiofs 'viofs{{ share.guest.drive[0] }}' '{{ share.tag }}' '\\.\{{ share.guest.drive }}'
+      }
       {% endfor %}
 
 - name: Install boot-time scheduled task for virtiofs mounts
@@ -93,16 +95,30 @@
       - type: boot
     state: present
 
+# launchctl start returns before the drive exists, and a share can fail to mount without an error.
 - name: Mount virtiofs host shares now
   ansible.windows.win_powershell:
     script: |
       $ErrorActionPreference = 'Stop'
       $drives = @({% for share in windows_extras.host_shares %}'{{ share.guest.drive }}\'{{ ', ' if not loop.last }}{% endfor %})
-      if (-not ($drives | Where-Object { -not (Test-Path $_) })) {
+      $missing = @($drives | Where-Object { -not (Test-Path $_) })
+      if (-not $missing) {
           $Ansible.Changed = $false
           return
       }
       & '{{ windows_guest_tools_virtiofs_mount_script_path }}'
+      for ($i = 0; $i -lt 30 -and $missing; $i++) {
+          Start-Sleep -Seconds 1
+          $missing = @($drives | Where-Object { -not (Test-Path $_) })
+      }
+      if ($missing) {
+          $instances = & '{{ windows_guest_tools_winfsp_launchctl_path }}' list | Out-String
+          throw "The drives $($missing -join ', ') are missing 30 seconds after the mount. launchctl list: $instances"
+      }
+  register: windows_guest_tools_mount
+  until: windows_guest_tools_mount is succeeded
+  retries: 3
+  delay: 10
 
 - name: Disable default VirtioFsSvc auto-mount behavior
   ansible.windows.win_service:
