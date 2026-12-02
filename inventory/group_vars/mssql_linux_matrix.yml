@@ -1,0 +1,4 @@
+ansible_python_interpreter: /usr/bin/python3
+
+provider_options:
+  cpus: 2

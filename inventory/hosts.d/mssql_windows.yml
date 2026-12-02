@@ -1,17 +1,4 @@
 ---
-x-mssql_windows_host_shares:
-  sql: &mssql_iso_share
-    guest:
-      drive: "S:"
-    readonly: true
-  ssms_22: &mssql_ssms_share
-    name: ssms-22
-    source: /srv/mssql-media/ssms-22/
-    tag: ssms-22
-    guest:
-      drive: "T:"
-    readonly: true
-
 all:
   children:
     databases:
@@ -48,71 +35,59 @@ all:
 
             mssql_windows_matrix:
               hosts:
-                win2022-sql2019:
-                  os: windows
-                  ansible_host: 192.168.131.130
-                  mac: 02:56:c0:a8:83:50
-                  image: windows-2022
+                win2019-sql2019:
+                  image: windows-core-2019
+                  network: mssql-main
+                  ip: 192.168.131.120
                   sql_version: 2019
-                  provider_options:
-                    memory_mb: 4096
-                  windows_extras:
-                    host_shares:
-                      - <<: *mssql_iso_share
-                        name: sql-2019
-                        source: /srv/mssql-media/sql-2019/
-                        tag: sql-2019
-                      - *mssql_ssms_share
-                  network_interfaces:
-                    - name: sql
-                      network: mssql-main
-                      ip: 192.168.131.130
-                      mac: 02:56:c0:a8:83:50
-                      role: sql
+
+                win2019-sql2022:
+                  image: windows-core-2019
+                  network: mssql-main
+                  ip: 192.168.131.121
+                  sql_version: 2022
+
+                win2019-sql2025:
+                  image: windows-core-2019
+                  network: mssql-main
+                  ip: 192.168.131.122
+                  sql_version: 2025
+
+                win2022-sql2019:
+                  image: windows-core-2022
+                  network: mssql-main
+                  ip: 192.168.131.130
+                  sql_version: 2019
 
                 win2022-sql2022:
-                  os: windows
-                  ansible_host: 192.168.131.131
-                  mac: 02:56:c0:a8:83:51
-                  image: windows-2022
+                  image: windows-core-2022
+                  network: mssql-main
+                  ip: 192.168.131.131
                   sql_version: 2022
-                  provider_options:
-                    memory_mb: 4096
-                  windows_extras:
-                    host_shares:
-                      - <<: *mssql_iso_share
-                        name: sql-2022
-                        source: /srv/mssql-media/sql-2022/
-                        tag: sql-2022
-                      - *mssql_ssms_share
-                  network_interfaces:
-                    - name: sql
-                      network: mssql-main
-                      ip: 192.168.131.131
-                      mac: 02:56:c0:a8:83:51
-                      role: sql
 
                 win2022-sql2025:
-                  os: windows
-                  ansible_host: 192.168.131.132
-                  mac: 02:56:c0:a8:83:52
-                  image: windows-2022
+                  image: windows-core-2022
+                  network: mssql-main
+                  ip: 192.168.131.132
                   sql_version: 2025
-                  provider_options:
-                    memory_mb: 4096
-                  windows_extras:
-                    host_shares:
-                      - <<: *mssql_iso_share
-                        name: sql-2025
-                        source: /srv/mssql-media/sql-2025/
-                        tag: sql-2025
-                      - *mssql_ssms_share
-                  network_interfaces:
-                    - name: sql
-                      network: mssql-main
-                      ip: 192.168.131.132
-                      mac: 02:56:c0:a8:83:52
-                      role: sql
+
+                win2025-sql2019:
+                  image: windows-core-2025
+                  network: mssql-main
+                  ip: 192.168.131.140
+                  sql_version: 2019
+
+                win2025-sql2022:
+                  image: windows-core-2025
+                  network: mssql-main
+                  ip: 192.168.131.141
+                  sql_version: 2022
+
+                win2025-sql2025:
+                  image: windows-core-2025
+                  network: mssql-main
+                  ip: 192.168.131.142
+                  sql_version: 2025
 
     windows:
       children:

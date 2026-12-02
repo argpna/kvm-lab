@@ -1,3 +1,21 @@
+provider_options:
+  memory_mb: 4096
+
+windows_extras:
+  host_shares:
+    - name: sql-{{ sql_version }}
+      source: "/srv/mssql-media/sql-{{ sql_version }}/"
+      tag: sql-{{ sql_version }}
+      guest:
+        drive: "S:"
+      readonly: true
+    - name: ssms-22
+      source: /srv/mssql-media/ssms-22/
+      tag: ssms-22
+      guest:
+        drive: "T:"
+      readonly: true
+
 windows_sql_media_ssms_enabled: true
 
 windows_sql_server:
