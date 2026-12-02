@@ -36,7 +36,8 @@ define the dict replace it entirely, so declare every key.
   variable of the host.
 * `accept_eula`: Must be `true`. The role forwards it to the package install and
   `mssql-conf setup`.
-* `edition`: `MSSQL_PID` value passed to setup. Default: `Developer`.
+* `edition`: `MSSQL_PID` value passed to setup. Default: `EnterpriseDeveloper` for SQL Server
+  2025 and `Developer` for earlier versions.
 * `sa_password`: SA password for the unattended setup. Defaults to
   `mssql_sa_password` when it is passed, and to the lab default
   otherwise.

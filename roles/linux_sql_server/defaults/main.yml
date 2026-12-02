@@ -3,7 +3,6 @@ linux_sql_server:  # noqa var-naming[no-role-prefix]
   state: present
   version: "{{ sql_version | default(2022) }}"
   accept_eula: true
-  edition: Developer
   sa_password: "{{ mssql_sa_password | default(lab_password) }}"
   enable_agent: true
   hadr_enabled: false
