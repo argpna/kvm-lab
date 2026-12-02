@@ -44,11 +44,14 @@
   notify: restart mssql-server
   when: ansible_pkg_mgr == 'apt'
 
+# The Microsoft prod repository for RHEL 10 does not provide unixODBC-devel, which the
+# distribution ships in its crb repository.
 - name: install SQL Server packages on dnf platforms
   ansible.builtin.dnf:
     name: "{{ linux_sql_server_specs_rpm + linux_sql_server_tools_packages }}"
     state: present
     allow_downgrade: true
+    enablerepo: "{{ 'crb' if ansible_distribution_major_version | int >= 10 else omit }}"
   environment:
     ACCEPT_EULA: "Y"
   notify: restart mssql-server
