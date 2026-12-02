@@ -10,6 +10,12 @@
   delay: 15
   when: windows_extras.guest_tools.winfsp_enabled | bool
 
+- name: Wait for WinRM after the WinFSP install  # noqa: no-handler
+  ansible.builtin.wait_for_connection:
+    delay: 5
+    timeout: 300
+  when: windows_guest_tools_winfsp is changed
+
 - name: Check whether the VirtioFS service already exists
   ansible.windows.win_service_info:
     name: VirtioFsSvc
