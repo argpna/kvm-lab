@@ -26,6 +26,8 @@ Configuration lives under the `windows_sql_server` variable namespace.
   SQL authentication.
 * `windows_sql_server.sa_password`: SA password when SQL authentication is used.
 * `windows_sql_server.product_key`: Product key, when required.
+* `windows_sql_server.enable_agent`: Set the SQL Server Agent service to start automatically and
+  start it. Default: `true`.
 * `windows_sql_server.update_enabled`: Whether setup enables updates.
 * `windows_sql_server.update_source`: Update source for setup.
 * `windows_sql_server.reboot_if_required`: Reboot when setup requires it.

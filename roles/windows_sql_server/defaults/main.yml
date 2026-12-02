@@ -21,6 +21,7 @@ windows_sql_server:  # noqa var-naming[no-role-prefix]
   security_mode: Windows
   sa_password: null
   browser_startup_type: Disabled
+  enable_agent: true
   update_enabled: false
   update_source: null
   product_key: null

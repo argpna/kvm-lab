@@ -8,6 +8,15 @@
 - name: install SQL Server
   ansible.builtin.import_tasks: install.yml
 
+- name: start the SQL Server Agent service now and at boot
+  ansible.windows.win_service:
+    name: >-
+      {{ 'SQLSERVERAGENT' if windows_sql_server.instance_name == 'MSSQLSERVER'
+         else 'SQLAgent$' ~ windows_sql_server.instance_name }}
+    start_mode: auto
+    state: started
+  when: windows_sql_server.enable_agent | default(true)
+
 - name: open the SQL Server firewall port
   ansible.builtin.import_tasks: firewall.yml
   when: windows_sql_server.manage_firewall | default(false)
