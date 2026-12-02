@@ -98,10 +98,21 @@ def new_name(image):
 
 
 def upload(name, path, fingerprint):
-    """Upload a qcow2 file as volume <name>.qcow2 and record its fingerprint; remove a partial volume."""
+    """Upload a qcow2 file as read-only volume <name>.qcow2 and record its fingerprint.
+
+    A failed upload removes the partial volume.
+    """
     info = json.loads(run(["qemu-img", "info", "--output=json", str(path)]))
     volume = f"{name}.qcow2"
-    call([*VIRSH, "vol-create-as", BASE_POOL, volume, str(info["virtual-size"]), "--format", "qcow2"])
+    # libvirtd creates the file with mode 0444 and, running as root, still writes the upload into it.
+    xml = (
+        f"<volume><name>{volume}</name><capacity unit='bytes'>{info['virtual-size']}</capacity>"
+        "<target><format type='qcow2'/><permissions><mode>0444</mode></permissions></target></volume>"
+    )
+    with tempfile.NamedTemporaryFile("w", suffix=".xml") as handle:
+        handle.write(xml)
+        handle.flush()
+        call([*VIRSH, "vol-create", BASE_POOL, handle.name])
     try:
         call([*VIRSH, "vol-upload", "--pool", BASE_POOL, volume, str(path)])
     except LabError as exc:
@@ -163,7 +174,6 @@ def build_windows(image, manifest, force):
     finally:
         out.unlink(missing_ok=True)
     say(f"{image}: uploaded {name}.qcow2 to {BASE_POOL}.")
-    say(f"To make the qcow2 read-only, run: sudo chmod 0444 /var/lib/libvirt/images/{BASE_POOL}/{name}.qcow2")
 
 
 def build(names, force):
