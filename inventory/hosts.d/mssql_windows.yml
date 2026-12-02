@@ -10,27 +10,23 @@ all:
                 win-cluster-n01:
                   os: windows
                   ansible_host: 192.168.131.23
-                  mac: 02:56:c0:a8:83:6d
                   image: windows-core-2022
                   sql_version: 2022
                   network_interfaces:
                     - name: sql
                       network: mssql-main
                       ip: 192.168.131.23
-                      mac: 02:56:c0:a8:83:6d
                       role: sql
 
                 win-cluster-n02:
                   os: windows
                   ansible_host: 192.168.132.24
-                  mac: 02:56:c0:a8:84:6e
                   image: windows-core-2022
                   sql_version: 2022
                   network_interfaces:
                     - name: sql
                       network: mssql-dr
                       ip: 192.168.132.24
-                      mac: 02:56:c0:a8:84:6e
                       role: sql
 
             mssql_windows_matrix:

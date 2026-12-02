@@ -90,11 +90,20 @@ class TestShortFormat(InventoryCase):
 class TestLongFormat(InventoryCase):
     @staticmethod
     def long_host(role="management", **extra):
-        interface = {"name": "mgmt", "network": "lab-main", "ip": "192.168.100.10", "mac": "02:56:c0:a8:64:0a"}
+        interface = {"name": "mgmt", "network": "lab-main", "ip": "192.168.100.10"}
         if role:
             interface["role"] = role
         return {"os": "windows", "image": "windows-core-2022", "ansible_host": "192.168.100.10",
                 "network_interfaces": [interface], **extra}
+
+    def test_interface_mac_is_derived_unless_set(self):
+        host = self.long_host()
+        host["network_interfaces"].append({"name": "data", "network": "mssql-main", "ip": "192.168.131.10",
+                                           "mac": "02:00:00:00:00:01"})
+        resolved = self.resolve(os_groups(dc={"hosts": {"dc1": host}}))["_meta"]["hostvars"]["dc1"]
+        macs = [interface["mac"] for interface in resolved["interfaces"]["declared"]]
+        self.assertEqual(macs, ["02:56:c0:a8:64:0a", "02:00:00:00:00:01"])
+        self.assertEqual(resolved["mac"], "02:56:c0:a8:64:0a")
 
     def test_interface_role_is_optional_and_free_form(self):
         for role in (None, "storage"):

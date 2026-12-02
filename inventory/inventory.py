@@ -165,10 +165,8 @@ def expand_host(host_name: str, host_vars: Any) -> dict[str, Any]:
             raise InventoryValidationError(f"Host {host_name}: the short format requires both ip and network")
         if not valid_ipv4(ip):
             raise InventoryValidationError(f"Host {host_name}: ip {ip!r} is not a valid IPv4 address")
-        mac = host.get("mac") or derived_mac(ip)
-        host["network_interfaces"] = [{"name": "eth0", "network": network, "ip": ip, "mac": mac}]
+        host["network_interfaces"] = [{"name": "eth0", "network": network, "ip": ip, "mac": host.pop("mac", None)}]
         host.setdefault("ansible_host", ip)
-        host["mac"] = mac
     if "os" not in host and host.get("image"):
         host["os"] = "windows" if str(host["image"]).startswith("windows") else "linux"
     return host
@@ -336,7 +334,6 @@ def validate_interfaces(host_name: str, host: dict[str, Any]) -> list[dict[str, 
         network = str(item.get("network") or "").strip()
         ip = str(item.get("ip") or "").strip()
         role = str(item.get("role") or "").strip().lower()
-        mac = item.get("mac")
 
         if not name:
             raise InventoryValidationError(f"Host {host_name}: interface[{idx}] missing required field 'name'")
@@ -361,7 +358,7 @@ def validate_interfaces(host_name: str, host: dict[str, Any]) -> list[dict[str, 
                 "name": name,
                 "network": network,
                 "ip": ip,
-                "mac": mac,
+                "mac": item.get("mac") or derived_mac(ip),
                 "role": role or None,
             }
         )
@@ -478,7 +475,7 @@ def build_resolved_inventory() -> tuple[dict[str, dict[str, Any]], dict[str, dic
         resolved.pop("network_interfaces", None)
         resolved["inventory_hostname"] = host_name
         resolved["ansible_host"] = str(host.get("ansible_host"))
-        resolved["mac"] = connection_iface.get("mac") or host.get("mac")
+        resolved["mac"] = connection_iface["mac"]
         resolved["interfaces"] = {
             "declared": interfaces,
             "attached": interface_names(attached),
