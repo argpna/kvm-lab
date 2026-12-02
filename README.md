@@ -43,7 +43,7 @@ is activated.
 | `lab run <playbook> <limit> [args]` | Run a playbook from `playbooks/`. The command passes `args` to `ansible-playbook`. |
 | `lab stop [limit] [--force] [--timeout seconds]` | Shut the VMs down and wait up to the timeout, which is 120 seconds by default. With `--force`, the command powers off the VMs that still run after the timeout. |
 | `lab destroy [limit] [--force]` | Delete the VMs, their snapshots and their state files. The command asks for confirmation unless `--force` is set. |
-| `lab snapshot list [limit] [--json]` | List the snapshots with their kind (memory or disk), creation time and VMs. |
+| `lab snapshot list [limit] [--json]` | List each snapshot of each VM with its kind (memory or disk) and creation time. |
 | `lab snapshot create <limit> <name> [--offline] [--timeout seconds]` | Take a snapshot of each VM. A running VM is saved with its memory, and a shut off VM is saved without memory. With `--offline`, the command shuts the running VMs down, saves them without memory, and starts them again. |
 | `lab snapshot revert <limit> <name>` | Restore the VMs to the snapshot, start the VMs that are shut off, wait until they accept connections, and set the clocks. |
 | `lab snapshot delete <limit> <name>` | Delete the snapshot from the VMs that have it. |

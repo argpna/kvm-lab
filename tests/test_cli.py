@@ -217,24 +217,23 @@ class TestVm(unittest.TestCase):
         self.assertEqual(sorted(done), ["a", "bad", "c"])
 
 
-class TestSnapshotGroups(unittest.TestCase):
-    def test_group_snapshots_by_name_and_kind(self):
+class TestSnapshotRows(unittest.TestCase):
+    def test_one_row_per_vm_and_snapshot_in_creation_order(self):
         def snap(name, created, memory):
             return {"name": name, "created": created, "memory": memory}
 
         report = [
-            {"host": "dc", "snapshots": [snap("base", "2026-12-01 03:49:11 +0000", False)]},
-            {"host": "n1", "snapshots": [snap("base", "2026-12-01 03:48:02 +0000", False),
-                                         snap("suite", "2026-12-01 04:10:00 +0000", True)]},
+            {"host": "n1", "snapshots": [snap("suite", "2026-12-01 04:10:00 +0000", True),
+                                         snap("base", "2026-12-01 03:48:02 +0000", False)]},
             {"host": "n2", "snapshots": [snap("base", "2026-12-01 03:50:40 +0000", True)]},
             {"host": "n3", "snapshots": []},
         ]
-        groups = snapshot.group_snapshots(report)
-        summary = [(group["name"], group["memory"], group["created"], group["hosts"]) for group in groups]
-        self.assertEqual(summary, [
-            ("base", False, "2026-12-01 03:48:02 +0000", ["dc", "n1"]),
-            ("base", True, "2026-12-01 03:50:40 +0000", ["n2"]),
-            ("suite", True, "2026-12-01 04:10:00 +0000", ["n1"]),
+        rows = snapshot.snapshot_rows(report)
+        rows = [(row["host"], row["name"], row["memory"], row["created"]) for row in rows]
+        self.assertEqual(rows, [
+            ("n1", "base", False, "2026-12-01 03:48:02 +0000"),
+            ("n1", "suite", True, "2026-12-01 04:10:00 +0000"),
+            ("n2", "base", True, "2026-12-01 03:50:40 +0000"),
         ])
 
 

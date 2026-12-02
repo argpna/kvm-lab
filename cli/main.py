@@ -33,8 +33,8 @@ Usage: lab <command> [args]
   destroy [limit] [--force]   Delete the VMs, their disks, snapshots and state files after a
                               prompt (--force skips the prompt).
   snapshot list [limit] [--json]
-                              List the snapshots with their kind (memory or disk), creation time
-                              and VMs, by default of every lab VM.
+                              List each snapshot of each VM with its kind (memory or disk) and
+                              creation time, by default for every lab VM.
   snapshot create <limit> <name> [--offline] [--timeout seconds]
                               Take a snapshot of each VM: with memory when the VM runs, of the
                               disk only when the VM is shut off. With --offline, shut the running
@@ -168,22 +168,23 @@ def cmd_destroy(args):
 
 
 def snapshot_list(args):
-    """Print the snapshots of the VMs in the limit, or of every lab VM, grouped by name and kind."""
+    """Print one row per VM and snapshot for the VMs in the limit, or for every lab VM."""
     limit, rest = split_limit(args)
     as_json = parse_options(rest, flags=("--json",)).get("--json", False)
-    groups = snapshot.group_snapshots(vm_status(resolve(limit) if limit else existing_vms()))
+    rows = snapshot.snapshot_rows(vm_status(resolve(limit) if limit else existing_vms()))
     if as_json:
-        print(json.dumps(groups, indent=2))
+        print(json.dumps(rows, indent=2))
         return
-    if not groups:
+    if not rows:
         print("No snapshots exist.")
         return
-    width = max(len(group["name"]) for group in groups) + 2
-    print(f"{'snapshot'.ljust(width)}{'kind'.ljust(8)}{'created'.ljust(27)}hosts")
-    for group in groups:
-        kind = "memory" if group["memory"] else "disk"
-        hosts = ", ".join(group["hosts"])
-        print(f"{group['name'].ljust(width)}{kind.ljust(8)}{group['created'].ljust(27)}{hosts}")
+    host_width = max(len(row["host"]) for row in rows) + 2
+    name_width = max(len(row["name"]) for row in rows) + 2
+    print(f"{'host'.ljust(host_width)}{'snapshot'.ljust(name_width)}{'kind'.ljust(8)}created")
+    for row in rows:
+        kind = "memory" if row["memory"] else "disk"
+        name = row["name"].ljust(name_width)
+        print(f"{row['host'].ljust(host_width)}{name}{kind.ljust(8)}{row['created']}")
 
 
 def cmd_snapshot(args):
