@@ -38,7 +38,9 @@ Configuration lives under the `windows_sql_server` variable namespace.
 
 * `windows_sql_server.service_accounts.manage`: Create SQL service accounts
   before install. When `false`, setup uses its built-in service accounts.
-* `windows_sql_server.service_accounts.sqlsvc`: Database Engine service account.
+* `windows_sql_server.service_accounts.sqlsvc`: Database Engine service account. With `manage` true, the
+  role also registers `MSSQLSvc/HOST.DOMAIN:1433` and `MSSQLSvc/HOST.DOMAIN` on it, so that clients can
+  use Kerberos authentication.
 * `windows_sql_server.service_accounts.agtsvc`: SQL Server Agent service account.
 
 When service account management is enabled, the role creates the domain users
