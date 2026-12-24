@@ -5,6 +5,9 @@ libvirt_host_setup_packages:
   - libvirt-daemon-kvm
   - libvirt-daemon-config-network
   - libvirt-client
+  - virt-install
+  - virt-manager
+  - virt-viewer
   - dnsmasq
   - nftables
   - edk2-ovmf

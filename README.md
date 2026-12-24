@@ -10,9 +10,9 @@ stored in a libvirt pool.
 - Hardware virtualization enabled, so that `/dev/kvm` exists.
 - Python 3.
 
-`lab host-setup` installs QEMU, libvirt, the libguestfs tools, OVMF (UEFI firmware), nftables, and
-`jq`, creates the libvirt pools `lab-base` and `lab-vms`, and installs OpenTofu in
-`/usr/local/bin/tofu`.
+`lab host-setup` installs QEMU, libvirt, the libguestfs tools, OVMF (UEFI firmware), nftables, `jq`,
+`virt-install`, `virt-manager`, and `virt-viewer`, creates the libvirt pools `lab-base` and
+`lab-vms`, and installs OpenTofu in `/usr/local/bin/tofu`.
 
 The lab commands that change libvirt networks also run `sudo`. Setting up passwordless `sudo` is
 recommended.
@@ -32,7 +32,7 @@ recommended.
 Run the commands through `lab` (`scripts/lab`), which is on the `PATH` once the virtual environment
 is activated.
 
-| Command | Action |
+| Command | Description |
 | --- | --- |
 | `lab host-setup [args]` | Install and configure the host prerequisites. The command passes `args` to `ansible-playbook`. |
 | `lab image build [--force] [name ...]` | Download the Linux images in `images/linux.yml` and build the Windows images in `images/windows.yml`. |

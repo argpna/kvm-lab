@@ -2,5 +2,5 @@
 - name: remind the user to log in again
   ansible.builtin.debug:
     msg: >-
-      {{ libvirt_host_setup_user }} was added to the group libvirt. Log out and in again (or run
-      "newgrp libvirt") before using virsh and the lab commands.
+      {{ libvirt_host_setup_user }} was added to the groups libvirt and kvm. Log out and in again
+      before using virsh and the lab commands.

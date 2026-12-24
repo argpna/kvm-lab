@@ -3,8 +3,9 @@
 ## Overview
 
 The role prepares the machine that runs the lab. The role installs QEMU, libvirt, the libguestfs
-tools, OVMF, nftables, and client tools, starts the libvirt daemons, adds the user to the `libvirt`
-group, creates the storage pools, and installs OpenTofu into `/usr/local/bin`.
+tools, OVMF, nftables, client tools, `virt-install`, `virt-manager`, and `virt-viewer`, starts the
+libvirt daemons, adds the user to the `libvirt` and `kvm` groups, creates the storage pools, and
+installs OpenTofu into `/usr/local/bin`.
 
 ## Variables
 
@@ -14,7 +15,7 @@ None.
 
 ### Optional variables
 
-* `libvirt_host_setup_user`: User added to the group `libvirt`. Default: the user running Ansible.
+* `libvirt_host_setup_user`: User added to the groups `libvirt` and `kvm`. Default: the user running Ansible.
 * `libvirt_host_setup_require_kvm`: Fail when `/dev/kvm` does not exist. Default: `true`.
 * `libvirt_host_setup_virsh_uri`: libvirt URI that the pool tasks connect to.
   Default: `qemu:///system`.
